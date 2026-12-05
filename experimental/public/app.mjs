@@ -1,4 +1,4 @@
-import {DECK,BY_ID,shuffleDeck} from '/src/deck.mjs';
+import {DECK,shuffleDeck,drawOrientation} from '/src/deck.mjs';
 import {createVisualSeed} from '/src/ritual-world/OrbitalField.mjs';
 import {CanvasOrbit} from '/src/ritual-world/CanvasOrbit.mjs';
 import {initCelestialSky} from '/src/ritual-world/CelestialSky.mjs';
@@ -6,6 +6,7 @@ import {ExperimentalRitualWorld} from '/ritual-engine-3d.mjs';
 import {initVortexAtmosphere} from '/vortex-atmosphere.mjs';
 import {mountCelestialSphere} from '/celestial-sphere.mjs';
 import {renderPrismTableau,bindPrismTilt} from '/prism-reveal.mjs';
+import {renderArtemisPortal,renderArtemisChamber,hydrateArtemisAssets,inferReplyMood} from '/artemis-stage.mjs';
 import {STRINGS} from '/i18n.mjs';
 
 const shell=document.getElementById('ritual-shell');
@@ -22,7 +23,8 @@ const visualSeed=createVisualSeed();
 let entranceMode=visualSeed%2?'inside-out':'outside-in';
 
 const state={
- phase:'landing', // 'landing' | 'shuffle_ritual' | 'deck_formed' | 'sphere_select' | 'prism_reveal' | 'slice2_checkpoint'
+ // 'landing' | 'shuffle_ritual' | 'deck_formed' | 'sphere_select' | 'prism_reveal' | 'artemis_portal' | 'artemis_reading' | 'artemis_invoking' | 'artemis_divination'
+ phase:'landing',
  locale:savedLocale==='zh'?'zh':'en',
  question:'',
  spread:'insight',
@@ -34,6 +36,19 @@ const state={
  picks:[], // [{id, orientation}]
  revealed:[false,false,false],
  prismStyle:'prism-aurora',
+ // Slice 3 & 4 state
+ reading:null,
+ readingLoading:false,
+ readingError:'',
+ chapter:-1, // -1 intro, 0..2 cards
+ guidanceFanOpen:false,
+ guidanceFanIds:[],
+ guidanceLoading:false,
+ guidance:null, // {mode, card:{id,orientation,...}, message, blessing}
+ chatHistory:[], // [{role:'user'|'assistant', text, mood?}]
+ chatLoading:false,
+ chatMood:'confident',
+ // World status
  paused:false,
  renderer:'webgl2',
  loadedCards:0,
@@ -41,6 +56,9 @@ const state={
  ai:null,
  lastBeat:'approach'
 };
+
+let portalTimer=null;
+let invokeTimer=null;
 
 const t=(key,vars={})=>String(STRINGS[state.locale][key]??STRINGS.en[key]??key).replace(/\{(\w+)\}/g,(_,k)=>vars[k]??'');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -102,8 +120,9 @@ initVortexAtmosphere({
 /* ---------- Chrome, Slice Rail & Status ---------- */
 function activeSliceNumber(){
  if(['landing','shuffle_ritual','deck_formed'].includes(state.phase))return 1;
- if(['sphere_select','prism_reveal','slice2_checkpoint'].includes(state.phase))return 2;
- return 1;
+ if(['sphere_select','prism_reveal'].includes(state.phase))return 2;
+ if(['artemis_portal','artemis_reading'].includes(state.phase))return 3;
+ return 4;
 }
 
 function renderChrome(){
@@ -143,7 +162,7 @@ function renderStatus(){
  deckStatusEl.dataset.ready=loaded>=78?'true':'false';
 }
 
-/* ---------- Views: Slice 1 ---------- */
+/* ---------- Views: Slice 1 & 2 ---------- */
 function viewLanding(){
  const seg=(id,label)=>`<button type="button" class="seg ${state.spread===id?'is-active':''}" data-spread="${id}" aria-pressed="${state.spread===id}">${esc(label)}</button>`;
  const chip=(id,label)=>`<button type="button" class="chip ${state.lens===id?'is-active':''}" data-lens="${id}" aria-pressed="${state.lens===id}">${esc(label)}</button>`;
@@ -216,7 +235,6 @@ function viewDeckFormed(){
  </section>`;
 }
 
-/* ---------- Views: Slice 2 (Sphere HUD + Prism Reveal + Checkpoint) ---------- */
 function viewSphereHud(){
  if(!state.sphereInteractive){
   return `<section class="sphere-hud is-flight" aria-live="polite">
@@ -260,35 +278,6 @@ function viewSphereHud(){
  </section>`;
 }
 
-function viewSlice2Checkpoint(){
- const roles=spreadRoles();
- const styleLabel=t('prism_'+state.prismStyle.replace(/-([a-z])/g,(_,c)=>c.toUpperCase()));
- const summaryCards=state.picks.map((p,i)=>{
-  const card=BY_ID.get(p.id);
-  const rev=p.orientation==='reversed';
-  const name=state.locale==='zh'?card.zh:card.name;
-  return `<div class="cp-card-item">
-   <img src="/assets/rws/${esc(card.id)}.jpg" class="${rev?'is-reversed':''}" alt="${esc(card.name)}"/>
-   <span class="cp-role">${esc(t('pos_'+roles[i]))}</span>
-   <strong>${esc(name)}</strong>
-   <small class="${rev?'is-rev':''}">${esc(rev?t('reversed'):t('upright'))}</small>
-  </div>`;
- }).join('');
- return `<section class="checkpoint-wrap" aria-labelledby="cp2-title">
-  <div class="checkpoint-card is-wide">
-   <p class="eyebrow"><span aria-hidden="true">✧</span> ${esc(t('slice2Eyebrow'))} <span aria-hidden="true">✧</span></p>
-   <h2 id="cp2-title" class="checkpoint-title">${esc(t('slice2Title'))}</h2>
-   <p class="checkpoint-body">${esc(t('slice2Body'))}</p>
-   <div class="cp-cards">${summaryCards}</div>
-   <p class="cp-finish-note">${esc(t('prismStyleLabel'))}: <strong>${esc(styleLabel)}</strong></p>
-   <div class="checkpoint-actions">
-    <button type="button" class="cta-button" data-action="back-to-reveal">${esc(t('slice2BackReveal'))}</button>
-    <button type="button" class="ghost-button" data-action="redraw-sphere">${esc(t('slice2Redraw'))}</button>
-   </div>
-  </div>
- </section>`;
-}
-
 function beatTranslationKey(beat){
  const known=['approach','vortex','implosion','detonation','globe','three_piles','pile_shuffle','consolidation'];
  return known.includes(beat)?`beat_${beat}`:'beat_vortex';
@@ -298,7 +287,9 @@ function render(){
  shell.dataset.phase=state.phase;
  shell.classList.toggle('in-ritual',state.phase==='shuffle_ritual'||state.phase==='deck_formed');
  shell.classList.toggle('in-sphere',state.phase==='sphere_select');
+ shell.classList.toggle('in-chamber',['artemis_portal','artemis_reading','artemis_invoking','artemis_divination'].includes(state.phase));
  renderChrome();
+
  if(state.phase==='prism_reveal'){
   stageUI.innerHTML=renderPrismTableau({
    picks:state.picks,revealed:state.revealed,prismStyle:state.prismStyle,
@@ -307,17 +298,29 @@ function render(){
   bindPrismTilt(stageUI,reduceMotion.matches);
   return;
  }
+ if(state.phase==='artemis_portal'){
+  stageUI.innerHTML=renderArtemisPortal({question:state.question,t});
+  return;
+ }
+ if(['artemis_reading','artemis_invoking','artemis_divination'].includes(state.phase)){
+  const prevScroll=stageUI.querySelector('.divination-scroll')?.scrollTop??0;
+  stageUI.innerHTML=renderArtemisChamber({...state,t});
+  hydrateArtemisAssets(stageUI);
+  const sc=stageUI.querySelector('.divination-scroll');
+  if(sc)sc.scrollTop=state.chatHistory.length||state.guidance?sc.scrollHeight:prevScroll;
+  return;
+ }
+
  const view={
   landing:viewLanding,
   shuffle_ritual:viewShuffleRitual,
   deck_formed:viewDeckFormed,
-  sphere_select:viewSphereHud,
-  slice2_checkpoint:viewSlice2Checkpoint
+  sphere_select:viewSphereHud
  }[state.phase];
  stageUI.innerHTML=view();
 }
 
-/* ---------- Transitions & Actions ---------- */
+/* ---------- Transitions & API Calls ---------- */
 function syncForm(){
  const q=stageUI.querySelector('#question');if(q)state.question=q.value;
  const a=stageUI.querySelector('#option-a'),b=stageUI.querySelector('#option-b');
@@ -327,12 +330,30 @@ function syncForm(){
 function setSlice1WorldVisible(visible){
  if(!world?.canvas)return;
  world.canvas.hidden=!visible;
+ world.canvas.style.display=visible?'':'none';
  world.setPaused(!visible||state.paused);
 }
 
 function disposeSphere(){
  if(!sphere)return;
  sphere.dispose();sphere=null;
+}
+
+function clearTimers(){
+ if(portalTimer){clearTimeout(portalTimer);portalTimer=null;}
+ if(invokeTimer){clearTimeout(invokeTimer);invokeTimer=null;}
+}
+
+function readingPayload(){
+ return {
+  question:state.question,
+  options:state.spread==='crossroads'?state.options:['',''],
+  spread:state.spread,
+  lens:state.lens,
+  locale:state.locale,
+  deckId:'rws',
+  picks:state.picks.map(p=>({id:p.id,orientation:p.orientation}))
+ };
 }
 
 function beginDivination(){
@@ -378,12 +399,14 @@ function skipToDeckFormed(){
 }
 
 function enterCelestialSphere(){
+ clearTimers();
  disposeSphere();
  if(!state.deckOrder)state.deckOrder=shuffleDeck(DECK).map(c=>c.id);
  setSlice1WorldVisible(false);
  shell.classList.remove('vacuum-active');
  state.picks=[];
  state.revealed=[false,false,false];
+ state.reading=null;state.guidance=null;state.chatHistory=[];
  state.sphereInteractive=reduceMotion.matches;
  state.phase='sphere_select';
  render();
@@ -401,8 +424,7 @@ function enterCelestialSphere(){
   });
  }catch(err){
   console.error('Celestial sphere mount failed:',err);
-  // Graceful fallback: draw 3 from deckOrder and open prism reveal directly
-  state.picks=state.deckOrder.slice(0,3).map(id=>({id,orientation:Math.random()<.25?'reversed':'upright'}));
+  state.picks=state.deckOrder.slice(0,3).map(id=>({id,orientation:drawOrientation()}));
   enterPrismReveal();
  }
 }
@@ -417,9 +439,9 @@ function backToFormedDeck(){
 
 function enterPrismReveal(){
  if(state.picks.length!==3)return;
+ clearTimers();
  disposeSphere();
  setSlice1WorldVisible(false);
- state.revealed=[false,false,false];
  state.phase='prism_reveal';
  render();
  announce(t('revealTitle'));
@@ -453,7 +475,7 @@ function revealSingleCard(index){
 function revealAllCards(){
  const remaining=[0,1,2].filter(i=>!state.revealed[i]);
  remaining.forEach((idx,step)=>{
-  setTimeout(()=>revealSingleCard(idx),reduceMotion.matches?0:step*240);
+  setTimeout(()=>revealSingleCard(idx),reduceMotion.matches?0:step*220);
  });
 }
 
@@ -468,9 +490,173 @@ function setPrismStyle(style){
  });
 }
 
-function returnToLanding(){
+/* ---------- Slice 3 & 4: Summon Artemis, Read Card-by-Card, Weave Divination, Draw Guidance, Chat ---------- */
+async function fetchReading(){
+ state.readingLoading=true;
+ state.readingError='';
+ try{
+  const res=await fetch('/api/reading',{
+   method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify(readingPayload())
+  });
+  const data=await res.json();
+  if(!res.ok||!data.reading)throw new Error(data.error||'Reading failed');
+  state.reading=data.reading;
+ }catch(err){
+  state.readingError=String(err?.message||'Unable to reach Artemis.');
+ }finally{
+  state.readingLoading=false;
+  if(['artemis_reading','artemis_invoking','artemis_divination'].includes(state.phase))render();
+ }
+}
+
+function summonArtemis(){
+ if(state.picks.length!==3||!state.revealed.every(Boolean))return;
+ clearTimers();
+ disposeSphere();
+ setSlice1WorldVisible(false);
+ state.chapter=-1;
+ state.guidanceFanOpen=false;
+ state.guidance=null;
+ state.chatHistory=[];
+ state.chatMood='confident';
+
+ const needsFetch=!state.reading;
+ if(needsFetch)fetchReading();
+
+ if(reduceMotion.matches){
+  state.phase='artemis_reading';
+  render();
+  return;
+ }
+ state.phase='artemis_portal';
+ render();
+ announce(t('portalTitle'));
+ portalTimer=setTimeout(()=>{
+  portalTimer=null;
+  if(state.phase==='artemis_portal'){
+   state.phase='artemis_reading';
+   render();
+   announce(t('artemisWelcomeTitle'));
+  }
+ },1450);
+}
+
+function advanceChapter(delta){
+ if(state.phase!=='artemis_reading'||!state.reading)return;
+ const next=state.chapter+delta;
+ if(next<-1)return;
+ if(next>2){
+  enterGrandDivination();
+  return;
+ }
+ state.chapter=next;
+ render();
+}
+
+function jumpToChapter(ch){
+ if(!state.reading)return;
+ state.phase='artemis_reading';
+ state.chapter=Math.max(-1,Math.min(2,ch));
+ render();
+}
+
+function enterGrandDivination(){
+ if(!state.reading)return;
+ clearTimers();
+ if(reduceMotion.matches){
+  state.phase='artemis_divination';
+  render();
+  announce(t('divinationTitle'));
+  return;
+ }
+ state.phase='artemis_invoking';
+ render();
+ announce(t('weavingTitle'));
+ invokeTimer=setTimeout(()=>{
+  invokeTimer=null;
+  if(state.phase==='artemis_invoking'){
+   state.phase='artemis_divination';
+   render();
+   announce(t('divinationTitle'));
+  }
+ },1350);
+}
+
+function openGuidanceFan(){
+ if(state.guidance||state.guidanceLoading)return;
+ const chosen=new Set(state.picks.map(p=>p.id));
+ const remaining=shuffleDeck(DECK.filter(c=>!chosen.has(c.id)));
+ state.guidanceFanIds=remaining.slice(0,5).map(c=>c.id);
+ state.guidanceFanOpen=true;
+ render();
+}
+
+async function selectGuidanceCard(cardId){
+ if(state.guidance||state.guidanceLoading)return;
+ state.guidanceFanOpen=false;
+ state.guidanceLoading=true;
+ render();
+ const guidancePick={id:cardId,orientation:drawOrientation()};
+ try{
+  const res=await fetch('/api/guidance',{
+   method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({request:readingPayload(),guidancePick})
+  });
+  const data=await res.json();
+  if(!res.ok||!data.card)throw new Error(data.error||'Guidance failed');
+  state.guidance=data;
+  state.chatMood='acknowledgement';
+  announce(t('guidanceRevealedEyebrow'));
+ }catch(err){
+  console.error('Guidance fetch failed:',err);
+ }finally{
+  state.guidanceLoading=false;
+  render();
+ }
+}
+
+async function sendFollowUp(rawText){
+ const message=String(rawText||'').trim();
+ if(message.length<2||state.chatLoading||!state.reading)return;
+ const prior=state.chatHistory.slice(-10).map(m=>({role:m.role,text:m.text}));
+ state.chatHistory.push({role:'user',text:message});
+ state.chatLoading=true;
+ render();
+ try{
+  const payload={
+   request:readingPayload(),
+   history:prior,
+   message,
+   ...(state.guidance?{guidancePick:{id:state.guidance.card.id,orientation:state.guidance.card.orientation}}:{})
+  };
+  const res=await fetch('/api/followup',{
+   method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify(payload)
+  });
+  const data=await res.json();
+  if(!res.ok||!data.answer)throw new Error(data.error||'Follow-up failed');
+  const mood=inferReplyMood(data.answer);
+  state.chatMood=mood;
+  state.chatHistory.push({role:'assistant',text:data.answer,mood});
+ }catch(err){
+  state.chatMood='reassuring';
+  state.chatHistory.push({role:'assistant',text:String(err?.message||'Please try asking once more.'),mood:'reassuring'});
+ }finally{
+  state.chatLoading=false;
+  render();
+  stageUI.querySelector('#followup-input')?.focus({preventScroll:true});
+ }
+}
+
+function returnToLanding(clearQuestion=false){
+ clearTimers();
  disposeSphere();
  state.phase='landing';
+ if(clearQuestion){state.question='';state.options=['',''];}
+ state.picks=[];state.revealed=[false,false,false];
+ state.reading=null;state.readingError='';state.chapter=-1;
+ state.guidanceFanOpen=false;state.guidance=null;state.chatHistory=[];
  shell.classList.remove('vacuum-active');
  setSlice1WorldVisible(true);
  if(world){
@@ -519,6 +705,10 @@ stageUI.addEventListener('click',event=>{
  if(el.dataset.removePick!==undefined){sphere?.deselectAt(Number(el.dataset.removePick));return}
  if(el.dataset.revealIndex!==undefined){revealSingleCard(Number(el.dataset.revealIndex));return}
  if(el.dataset.prismStyle){setPrismStyle(el.dataset.prismStyle);return}
+ if(el.dataset.chapter!==undefined){jumpToChapter(Number(el.dataset.chapter));return}
+ if(el.dataset.artemisCard!==undefined){jumpToChapter(Number(el.dataset.artemisCard));return}
+ if(el.dataset.guidancePick){selectGuidanceCard(el.dataset.guidancePick);return}
+ if(el.dataset.followupPrompt){sendFollowUp(el.dataset.followupPrompt);return}
  switch(el.dataset.action){
   case 'skip-shuffle':skipToDeckFormed();break;
   case 'shuffle-again':triggerShuffleAgain();break;
@@ -529,15 +719,26 @@ stageUI.addEventListener('click',event=>{
   case 'back-to-deck':backToFormedDeck();break;
   case 'reveal-all':revealAllCards();break;
   case 'redraw-sphere':enterCelestialSphere();break;
-  case 'enter-artemis':state.phase='slice2_checkpoint';render();announce(t('slice2Title'));break;
-  case 'back-to-reveal':state.phase='prism_reveal';render();break;
-  case 'edit-question':returnToLanding();break;
+  case 'enter-artemis':summonArtemis();break;
+  case 'back-to-prism':enterPrismReveal();break;
+  case 'retry-reading':fetchReading();render();break;
+  case 'chapter-prev':advanceChapter(-1);break;
+  case 'chapter-next':advanceChapter(1);break;
+  case 'open-guidance-fan':openGuidanceFan();break;
+  case 'close-guidance-fan':state.guidanceFanOpen=false;render();break;
+  case 'revisit-cards':state.phase='artemis_reading';state.chapter=0;render();break;
+  case 'new-reading':returnToLanding(true);break;
+  case 'edit-question':returnToLanding(false);break;
  }
 });
 
 stageUI.addEventListener('submit',event=>{
  event.preventDefault();
  if(event.target.id==='ask-form')beginDivination();
+ else if(event.target.id==='followup-form'){
+  const input=stageUI.querySelector('#followup-input');
+  if(input){const val=input.value;input.value='';sendFollowUp(val);}
+ }
 });
 
 stageUI.addEventListener('keydown',event=>{
@@ -558,6 +759,11 @@ document.getElementById('lang-toggle').addEventListener('click',()=>{
  if(state.phase==='landing')syncForm();
  state.locale=state.locale==='en'?'zh':'en';
  try{localStorage.setItem('juhua.locale',state.locale)}catch{}
+ // If already inside Artemis's chamber, refresh reading in the new language!
+ if(['artemis_reading','artemis_divination'].includes(state.phase)&&state.picks.length===3){
+  state.reading=null;state.guidance=null;state.chatHistory=[];
+  fetchReading();
+ }
  render();
 });
 
