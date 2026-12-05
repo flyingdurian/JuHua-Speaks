@@ -3,29 +3,55 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
-<meta name="theme-color" content="#0b0a1a"/>
-<meta name="description" content="Ask a question, draw three Rider–Waite–Smith cards, and reflect on a personal Tarot reading."/>
-<title>JuHua Speaks · Tarot reading</title>
+<meta name="theme-color" content="#010104"/>
+<meta name="description" content="JuHua Speaks — immersive celestial Tarot ritual, prism card reveal, Artemis reading stage, and AI divination."/>
+<title>JuHua Speaks · Celestial Tarot Ritual</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"/>
 <link rel="stylesheet" href="/app.css"/>
 </head>
 <body>
-<div class="sky" aria-hidden="true"><div class="stars stars-far"></div><div class="stars stars-near"></div><div class="aurora"></div></div>
-<header class="topbar">
-  <a class="brand" href="/" aria-label="JuHua Speaks home">
-    <span class="brand-mark" aria-hidden="true">☾</span>
-    <span class="brand-text">菊花说 <small>JuHua Speaks</small></span>
-  </a>
-  <div class="topbar-actions">
-    <span class="mode-pill" id="mode-pill" hidden></span>
-    <button type="button" class="ghost-button" id="lang-toggle" aria-label="Switch language">中文</button>
+<div id="ritual-shell" class="ritual-shell" data-phase="landing">
+  <div id="space-background" class="space-background" aria-hidden="true">
+    <canvas id="star-canvas"></canvas>
   </div>
-</header>
-<main id="app" tabindex="-1"></main>
+  <div id="ritual-vortex-glow" class="ritual-vortex-glow" aria-hidden="true"></div>
+  <div id="world-root" class="world-root" aria-hidden="true"></div>
+  <div class="space-vignette" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="JuHua Speaks home">
+      <span class="brand-mark" aria-hidden="true">☾</span>
+      <span class="brand-text">菊花说 <small>JUHUA SPEAKS</small></span>
+    </a>
+
+    <nav class="slice-rail" aria-label="Ritual phases">
+      <span class="slice-pill is-active" data-slice="1"><b>01</b><span id="step-label-1">Arrival &amp; Shuffle</span></span>
+      <span class="slice-sep" aria-hidden="true"></span>
+      <span class="slice-pill" data-slice="2"><b>02</b><span id="step-label-2">Celestial Draw</span></span>
+      <span class="slice-sep" aria-hidden="true"></span>
+      <span class="slice-pill" data-slice="3"><b>03</b><span id="step-label-3">Artemis Reading</span></span>
+      <span class="slice-sep" aria-hidden="true"></span>
+      <span class="slice-pill" data-slice="4"><b>04</b><span id="step-label-4">AI Divination</span></span>
+    </nav>
+
+    <div class="topbar-actions">
+      <span class="mode-pill" id="mode-pill" hidden></span>
+      <button type="button" class="ghost-button" id="lang-toggle" aria-label="Switch language">中文</button>
+    </div>
+  </header>
+
+  <main id="stage-ui" class="stage-ui" tabindex="-1"></main>
+
+  <footer class="utility-bar">
+    <span class="deck-status" id="deck-status"></span>
+    <div class="utility-actions">
+      <button type="button" class="util-btn" id="replay-entrance">Replay arrival</button>
+      <button type="button" class="util-btn" id="pause-world" aria-pressed="false">Pause</button>
+    </div>
+  </footer>
+</div>
+
 <div id="live" class="sr-only" role="status" aria-live="polite"></div>
-<footer class="site-footer">
-  <p id="footer-note"></p>
-</footer>
 <script type="module" src="/app.mjs"></script>
 </body>
 </html>

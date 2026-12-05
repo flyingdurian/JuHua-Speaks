@@ -128,7 +128,9 @@ async function handleApi(req,res,path){
 function resolveStatic(path){
  if(path==='/'||path==='/index.html')return resolve(PUBLIC,'index.html');
  if(path==='/src/deck.mjs')return resolve(ROOT,'src/deck.mjs');
+ if(/^\/src\/ritual-world\/[\w-]+\.mjs$/.test(path))return resolve(ROOT,'.'+path);
  if(/^\/assets\/rws\/[a-z]+-\d{2}\.jpg$/.test(path))return resolve(ROOT,'.'+path);
+ if(/^\/assets\/artemis\/[\w-]+\.(?:webp|png)$/.test(path))return resolve(ROOT,'.'+path);
  if(/^\/[\w-]+\.(?:css|mjs|svg)$/.test(path))return resolve(PUBLIC,'.'+path);
  return null;
 }
