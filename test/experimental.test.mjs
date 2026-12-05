@@ -56,7 +56,8 @@ test('English and Chinese string tables have identical keys',()=>{
 test('every translation key used by the client exists',async()=>{
  const appSrc=await readFile(new URL('../experimental/public/app.mjs',import.meta.url),'utf8');
  const prismSrc=await readFile(new URL('../experimental/public/prism-reveal.mjs',import.meta.url),'utf8');
- const used=new Set([...(appSrc+prismSrc).matchAll(/\bt\('([A-Za-z0-9_]+)'[,)]/g)].map(m=>m[1]));
+ const artemisSrc=await readFile(new URL('../experimental/public/artemis-stage.mjs',import.meta.url),'utf8');
+ const used=new Set([...(appSrc+prismSrc+artemisSrc).matchAll(/\bt\('([A-Za-z0-9_]+)'[,)]/g)].map(m=>m[1]));
  for(const n of [1,2,3])used.add('example'+n);
  for(const n of [1,2,3,4])used.add('step'+n);
  for(const b of ['approach','vortex','implosion','detonation','globe','three_piles','pile_shuffle','consolidation'])used.add('beat_'+b);
@@ -87,6 +88,8 @@ test('server reports health and serves the app shell with a strict CSP',async()=
  assert.equal((await fetch(origin+'/vortex-atmosphere.mjs')).status,200);
  assert.equal((await fetch(origin+'/celestial-sphere.mjs')).status,200);
  assert.equal((await fetch(origin+'/prism-reveal.mjs')).status,200);
+ assert.equal((await fetch(origin+'/artemis-stage.mjs')).status,200);
+ assert.equal((await fetch(origin+'/assets/artemis/artemis_warm_welcome.webp')).status,200);
 });
 
 test('server only serves allowlisted static files',async()=>{
@@ -118,4 +121,15 @@ test('follow-up endpoint answers locally',async()=>{
  const body=await res.json();
  assert.equal(body.mode,'local');
  assert.match(body.answer,/yes or no/);
+});
+
+test('guidance endpoint weaves a 4th card and rejects duplicates',async()=>{
+ const ok=await post('/api/guidance',{request:base,guidancePick:{id:'major-19',orientation:'upright'}});
+ assert.equal(ok.status,200);
+ const data=await ok.json();
+ assert.equal(data.card.id,'major-19');
+ assert.match(data.message,/The Sun/);
+ assert.ok(data.blessing.length>20);
+ const dup=await post('/api/guidance',{request:base,guidancePick:{id:'major-00',orientation:'upright'}});
+ assert.equal(dup.status,400);
 });
