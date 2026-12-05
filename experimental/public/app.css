@@ -52,6 +52,13 @@ p{margin:0}
 .ritual-shell.in-ritual .space-background .nebula-texture{opacity:.10}
 .ritual-shell.in-ritual.vacuum-active .space-background{opacity:.30}
 .ritual-shell.in-ritual.vacuum-active .space-background .nebula-texture{opacity:.28}
+.ritual-shell.in-sphere .space-background{opacity:.86}
+.ritual-shell.in-sphere .world-root{pointer-events:auto}
+.ritual-shell.in-sphere .space-vignette{
+ background:
+  radial-gradient(ellipse 52% 52% at 50% 50%,transparent 48%,rgba(1,2,8,.42) 100%),
+  linear-gradient(180deg,rgba(1,2,8,.58) 0%,transparent 18%,transparent 76%,rgba(1,2,8,.76) 100%);
+}
 
 .ritual-vortex-glow{z-index:1;mix-blend-mode:screen;opacity:0;transition:opacity .35s ease}
 .ritual-shell.vacuum-active .ritual-vortex-glow{opacity:1}
@@ -106,6 +113,8 @@ p{margin:0}
 .slice-pill b{font-family:var(--serif);font-size:12px;font-weight:600;color:var(--faint)}
 .slice-pill.is-active{color:var(--gold-bright)}
 .slice-pill.is-active b{color:var(--gold)}
+.slice-pill.is-done{color:rgba(231,200,136,.72)}
+.slice-pill.is-done b{color:var(--teal)}
 .slice-sep{width:14px;height:1px;background:rgba(231,200,136,.22)}
 
 .topbar-actions{display:flex;align-items:center;gap:8px}
@@ -280,6 +289,273 @@ p{margin:0}
 .checkpoint-meta dd{margin:0;font-size:13.5px;color:var(--ink)}
 .checkpoint-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:4px}
 
+/* ---------- Slice 2: Celestial Sphere HUD ---------- */
+.sphere-canvas{display:block;position:absolute;inset:0;width:100%;height:100%;touch-action:none;outline:none}
+.sphere-hud{
+ position:absolute;inset:0;pointer-events:none;
+ display:flex;flex-direction:column;align-items:center;justify-content:space-between;
+ padding:clamp(70px,10vh,96px) 18px clamp(52px,7.5vh,76px);
+ text-align:center;
+}
+.sphere-hint{
+ margin-top:6px;font-size:13px;letter-spacing:.03em;color:var(--ink-soft);
+ text-shadow:0 2px 16px rgba(0,0,0,.95);
+}
+.sphere-dock{
+ pointer-events:auto;display:grid;justify-items:center;gap:12px;
+ padding:14px 20px;border-radius:22px;
+ background:linear-gradient(180deg,rgba(10,12,26,.72),rgba(6,8,18,.82));
+ border:1px solid var(--gold-line);
+ box-shadow:0 20px 54px rgba(0,0,0,.64),inset 0 1px 0 rgba(250,230,184,.14);
+ backdrop-filter:blur(14px);
+ animation:fadeSlide .45s var(--ease) both;
+}
+.sphere-slots{display:flex;align-items:center;gap:14px}
+.sphere-slot{position:relative;display:grid;justify-items:center;gap:5px;min-width:74px}
+.sphere-slot-box{
+ width:44px;height:66px;border-radius:8px;display:grid;place-items:center;
+ border:1px dashed rgba(231,200,136,.32);background:rgba(255,255,255,.03);
+ transition:all .28s var(--ease);
+}
+.sphere-slot.is-filled .sphere-slot-box{
+ border-style:solid;border-color:var(--gold-bright);
+ background:linear-gradient(150deg,rgba(231,200,136,.30),rgba(98,84,180,.36));
+ box-shadow:0 0 20px rgba(231,200,136,.34),inset 0 0 12px rgba(250,230,184,.25);
+ transform:translateY(-2px);
+}
+.sphere-slot-num{font-family:var(--serif);font-size:13px;color:var(--faint)}
+.sphere-slot-seal{font-size:18px;color:var(--gold-bright);text-shadow:0 0 12px rgba(250,230,184,.8)}
+.sphere-slot-label{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.sphere-slot.is-filled .sphere-slot-label{color:var(--gold-bright)}
+.slot-remove{
+ position:absolute;top:-7px;right:8px;width:20px;height:20px;border-radius:50%;
+ border:1px solid var(--gold-line);background:rgba(10,12,24,.94);color:var(--ink);
+ font-size:13px;line-height:1;display:grid;place-items:center;padding:0;
+ transition:background .16s,border-color .16s;
+}
+.slot-remove:hover{background:rgba(240,168,184,.24);border-color:var(--rose)}
+.sphere-dock-actions{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px}
+
+/* ---------- Slice 2: Prism Hologram Reveal Tableau ---------- */
+.prism-stage{
+ position:absolute;inset:0;pointer-events:auto;
+ display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(10px,1.8vh,18px);
+ padding:clamp(64px,8.5vh,84px) clamp(16px,3.6vw,44px) clamp(44px,6vh,60px);
+ overflow-y:auto;scrollbar-width:none;
+ background:radial-gradient(ellipse 68% 58% at 50% 48%,rgba(16,18,44,.42),rgba(3,4,12,.72) 86%);
+ animation:fadeSlide .45s var(--ease) both;
+}
+.prism-stage::-webkit-scrollbar{display:none}
+.prism-header{text-align:center;max-width:620px;display:grid;gap:4px}
+.prism-title{font-size:clamp(24px,3.1vw,36px);color:#fbf4e6;text-shadow:0 2px 22px rgba(0,0,0,.9)}
+.prism-sub{font-size:13.5px;color:var(--ink-soft)}
+
+.prism-spread{
+ display:grid;grid-template-columns:repeat(3,minmax(160px,228px));
+ gap:clamp(14px,2.8vw,34px);align-items:start;justify-content:center;
+ width:100%;max-width:820px;
+}
+.prism-slot{display:grid;justify-items:center;gap:9px;text-align:center}
+.prism-role{display:flex;flex-direction:column;align-items:center;gap:1px}
+.prism-role-num{font-family:var(--serif);font-size:11px;letter-spacing:.22em;color:var(--gold);opacity:.78}
+.prism-role-name{font-family:var(--serif);font-size:17px;letter-spacing:.04em;color:#f6ebcf}
+.prism-role-sub{font-size:11.5px;color:var(--muted);max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.prism-card-btn{
+ position:relative;padding:0;border:0;background:transparent;
+ width:100%;aspect-ratio:174 / 298;
+ perspective:1100px;
+ --rx:0deg;--ry:0deg;--mx:50%;--my:35%;--angle:124deg;
+}
+.prism-card-tilt{
+ display:block;width:100%;height:100%;transform-style:preserve-3d;
+ transform:rotateX(var(--rx)) rotateY(var(--ry));
+ transition:transform .35s var(--ease);
+}
+.prism-card-btn.is-tilting .prism-card-tilt{transition:transform .06s linear}
+.prism-card-inner{
+ position:relative;display:block;width:100%;height:100%;transform-style:preserve-3d;
+ transition:transform .82s cubic-bezier(.22,.9,.26,1);
+}
+.prism-card-btn:not(.is-revealed):hover .prism-card-inner{transform:translateY(-6px) rotateY(10deg)}
+.prism-card-btn.is-revealed .prism-card-inner{transform:rotateY(180deg)}
+
+.prism-side{
+ position:absolute;inset:0;border-radius:14px;overflow:hidden;
+ backface-visibility:hidden;-webkit-backface-visibility:hidden;
+ border:1px solid rgba(231,200,136,.42);
+ box-shadow:0 18px 46px rgba(0,0,0,.64),0 0 0 1px rgba(250,230,184,.12) inset;
+}
+.prism-back{
+ background-color:#0b1328;background-size:cover;background-position:center;
+ transition:box-shadow .28s var(--ease),border-color .28s;
+}
+.prism-card-btn:not(.is-revealed):hover .prism-back{
+ border-color:var(--gold-bright);
+ box-shadow:0 22px 54px rgba(0,0,0,.72),0 0 32px rgba(231,200,136,.32);
+}
+.prism-front{
+ transform:rotateY(180deg);
+ background:#101424;isolation:isolate;
+}
+.prism-art{
+ display:block;width:100%;height:100%;object-fit:cover;
+ transition:transform .5s var(--ease);
+}
+.prism-art.is-reversed{transform:rotate(180deg)}
+
+/* Multi-layer Interactive Prism Hologram Overlay */
+.prism-holo-layer,.prism-filigree,.prism-glint{
+ position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+ transition:opacity .35s ease;
+}
+.prism-holo-layer{
+ mix-blend-mode:overlay;opacity:.62;
+ background-size:210% 210%;
+ box-shadow:inset 0 0 0 1.5px rgba(255,244,214,.42),inset 0 0 26px rgba(176,154,255,.28);
+ animation:prismBreathe 7s ease-in-out infinite alternate;
+}
+.prism-card-btn.is-tilting .prism-holo-layer{opacity:.88;animation:none}
+.prism-filigree{
+ background-size:cover;background-position:center;
+ mix-blend-mode:hard-light;opacity:.48;
+}
+.prism-card-btn.is-tilting .prism-filigree{opacity:.76}
+.prism-glint{
+ mix-blend-mode:screen;opacity:.52;
+ background:
+  radial-gradient(circle 145px at var(--mx) var(--my),rgba(255,248,226,.54),rgba(176,204,255,.22) 42%,transparent 74%),
+  linear-gradient(var(--angle),transparent 26%,rgba(255,255,255,.22) 48%,rgba(220,196,255,.24) 54%,transparent 74%);
+}
+.prism-card-btn.is-tilting .prism-glint{opacity:.86}
+
+/* Finish 1: Prism Aurora (default iridescent violet-cyan-rose-gold) */
+.prism-stage[data-prism="prism-aurora"] .prism-holo-layer{
+ background-image:
+  linear-gradient(var(--angle),
+   rgba(96,214,255,.18) 6%,
+   rgba(110,240,224,.56) 24%,
+   rgba(176,126,255,.62) 43%,
+   rgba(255,148,208,.56) 60%,
+   rgba(255,216,128,.58) 78%,
+   rgba(116,202,255,.22) 94%),
+  repeating-linear-gradient(calc(var(--angle) + 38deg),
+   rgba(255,255,255,.12) 0px,rgba(255,255,255,.12) 1.5px,
+   transparent 1.5px,transparent 6px);
+}
+.prism-stage[data-prism="prism-aurora"] .prism-front{
+ border-color:rgba(196,178,255,.58);
+ box-shadow:0 18px 46px rgba(0,0,0,.64),0 0 28px rgba(154,128,255,.26);
+}
+/* Finish 2: Chroma Holo (vivid full-spectrum prismatic foil) */
+.prism-stage[data-prism="chroma-holo"] .prism-holo-layer{
+ opacity:.72;mix-blend-mode:hard-light;
+ background-image:
+  linear-gradient(var(--angle),
+   rgba(255,96,168,.54) 10%,
+   rgba(255,212,92,.54) 28%,
+   rgba(96,244,186,.52) 46%,
+   rgba(96,188,255,.56) 64%,
+   rgba(192,118,255,.56) 82%,
+   rgba(255,126,192,.36) 96%),
+  repeating-linear-gradient(calc(var(--angle) - 32deg),
+   rgba(255,255,255,.14) 0px,rgba(255,255,255,.14) 1.5px,
+   transparent 1.5px,transparent 5px);
+}
+.prism-stage[data-prism="chroma-holo"] .prism-front{
+ border-color:rgba(168,224,255,.68);
+ box-shadow:0 18px 46px rgba(0,0,0,.64),0 0 32px rgba(120,210,255,.28);
+}
+/* Finish 3: Celestial Gold (warm gilded starlight leaf) */
+.prism-stage[data-prism="celestial-gold"] .prism-holo-layer{
+ opacity:.64;mix-blend-mode:overlay;
+ box-shadow:inset 0 0 0 1.5px rgba(250,226,162,.62),inset 0 0 28px rgba(231,192,108,.34);
+ background-image:
+  linear-gradient(var(--angle),
+   rgba(218,176,92,.22) 10%,
+   rgba(255,232,162,.68) 38%,
+   rgba(198,142,56,.46) 54%,
+   rgba(255,242,196,.70) 72%,
+   rgba(164,126,64,.20) 92%);
+}
+.prism-stage[data-prism="celestial-gold"] .prism-filigree{opacity:.66}
+.prism-stage[data-prism="celestial-gold"] .prism-front{
+ border-color:rgba(248,214,136,.68);
+ box-shadow:0 18px 46px rgba(0,0,0,.64),0 0 28px rgba(231,200,136,.28);
+}
+/* Finish 4: Moonlit Opal (ethereal pearl-silver & lavender mist) */
+.prism-stage[data-prism="moonlit-opal"] .prism-holo-layer{
+ opacity:.62;mix-blend-mode:overlay;
+ box-shadow:inset 0 0 0 1.5px rgba(220,232,255,.55),inset 0 0 28px rgba(186,214,255,.32);
+ background-image:
+  linear-gradient(var(--angle),
+   rgba(168,198,255,.24) 10%,
+   rgba(226,238,255,.62) 32%,
+   rgba(200,174,255,.56) 54%,
+   rgba(156,236,228,.52) 74%,
+   rgba(214,224,255,.24) 92%);
+}
+.prism-stage[data-prism="moonlit-opal"] .prism-front{
+ border-color:rgba(210,224,255,.62);
+ box-shadow:0 18px 46px rgba(0,0,0,.64),0 0 28px rgba(190,210,255,.26);
+}
+
+@keyframes prismBreathe{
+ from{background-position:12% 18%}
+ to{background-position:88% 82%}
+}
+
+.prism-meta{
+ display:grid;gap:2px;justify-items:center;min-height:66px;
+ opacity:0;transform:translateY(6px);transition:opacity .45s var(--ease),transform .45s var(--ease);
+}
+.prism-meta.is-visible{opacity:1;transform:none}
+.prism-card-name{font-family:var(--serif);font-size:17px;color:#fbf2df;line-height:1.2}
+.prism-orient{
+ font-size:10px;letter-spacing:.18em;text-transform:uppercase;
+ padding:2px 8px;border-radius:999px;
+ color:var(--teal);background:rgba(127,214,200,.10);border:1px solid rgba(127,214,200,.26);
+}
+.prism-orient.is-rev{color:var(--rose);background:rgba(240,168,184,.10);border-color:rgba(240,168,184,.28)}
+.prism-brief{font-size:11.5px;color:var(--muted);line-height:1.4;max-width:220px}
+
+.prism-controls{
+ display:grid;justify-items:center;gap:12px;width:min(760px,96vw);
+ padding:12px 18px;border-radius:20px;
+ background:linear-gradient(180deg,rgba(10,12,26,.68),rgba(6,8,18,.78));
+ border:1px solid var(--gold-line);backdrop-filter:blur(12px);
+}
+.prism-styles{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:7px}
+.prism-styles-label{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--muted);margin-right:4px}
+.prism-chip{
+ padding:5px 12px;border-radius:999px;font-size:12px;
+ border:1px solid var(--line-soft);background:rgba(255,255,255,.04);color:var(--muted);
+ transition:all .18s var(--ease);
+}
+.prism-chip:hover{color:var(--ink);border-color:var(--gold-line)}
+.prism-chip.is-active{
+ background:linear-gradient(135deg,rgba(250,230,184,.24),rgba(176,144,255,.22));
+ border-color:var(--gold-bright);color:var(--gold-bright);
+ box-shadow:0 0 16px rgba(231,200,136,.22);
+}
+.prism-actions{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px}
+
+/* ---------- Checkpoint Card (Slice 2 handoff) ---------- */
+.checkpoint-card.is-wide{width:min(640px,94vw)}
+.cp-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:4px 0}
+.cp-card-item{
+ display:grid;justify-items:center;gap:4px;padding:10px 8px;border-radius:14px;
+ background:rgba(255,255,255,.03);border:1px solid var(--line-soft);
+}
+.cp-card-item img{width:68px;aspect-ratio:174 / 298;object-fit:cover;border-radius:7px;border:1px solid var(--gold-line)}
+.cp-card-item img.is-reversed{transform:rotate(180deg)}
+.cp-role{font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--gold)}
+.cp-card-item strong{font-family:var(--serif);font-size:15px;color:#fbf2df}
+.cp-card-item small{font-size:10.5px;color:var(--teal);text-transform:uppercase;letter-spacing:.12em}
+.cp-card-item small.is-rev{color:var(--rose)}
+.cp-finish-note{font-size:12.5px;color:var(--muted)}
+.cp-finish-note strong{color:var(--gold-bright);font-weight:500}
+
 /* ---------- Bottom Utility Bar ---------- */
 .utility-bar{
  position:absolute;bottom:0;left:0;right:0;z-index:20;
@@ -318,8 +594,20 @@ p{margin:0}
  .deck-dock{width:92vw;padding:14px 14px 12px}
  .checkpoint-meta>div{grid-template-columns:1fr;gap:2px}
  .deck-status{font-size:10px}
+ .sphere-dock{width:94vw;padding:12px 12px}
+ .sphere-slots{gap:10px}
+ .sphere-slot{min-width:64px}
+ .prism-stage{justify-content:flex-start;padding-top:64px;padding-bottom:58px}
+ .prism-spread{grid-template-columns:repeat(3,minmax(92px,1fr));gap:10px}
+ .prism-role-name{font-size:13.5px}
+ .prism-card-name{font-size:14px}
+ .prism-brief{display:none}
+ .prism-meta{min-height:42px}
+ .cp-cards{gap:8px}
+ .cp-card-item img{width:54px}
 }
 @media (prefers-reduced-motion:reduce){
  .space-background #star-canvas,.space-background .nebula-texture,.space-background .twinkle-canvas{animation:none!important}
- .sanctuary,.ritual-anchor,.ritual-caption,.deck-dock,.checkpoint-wrap{animation:none!important}
+ .sanctuary,.ritual-anchor,.ritual-caption,.deck-dock,.checkpoint-wrap,.sphere-dock,.prism-stage,.prism-holo-layer{animation:none!important}
+ .prism-card-inner,.prism-card-tilt{transition:none!important}
 }

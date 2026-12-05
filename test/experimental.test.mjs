@@ -54,11 +54,14 @@ test('English and Chinese string tables have identical keys',()=>{
 });
 
 test('every translation key used by the client exists',async()=>{
- const source=await readFile(new URL('../experimental/public/app.mjs',import.meta.url),'utf8');
- const used=new Set([...source.matchAll(/\bt\('([A-Za-z0-9_]+)'[,)]/g)].map(m=>m[1]));
+ const appSrc=await readFile(new URL('../experimental/public/app.mjs',import.meta.url),'utf8');
+ const prismSrc=await readFile(new URL('../experimental/public/prism-reveal.mjs',import.meta.url),'utf8');
+ const used=new Set([...(appSrc+prismSrc).matchAll(/\bt\('([A-Za-z0-9_]+)'[,)]/g)].map(m=>m[1]));
  for(const n of [1,2,3])used.add('example'+n);
  for(const n of [1,2,3,4])used.add('step'+n);
  for(const b of ['approach','vortex','implosion','detonation','globe','three_piles','pile_shuffle','consolidation'])used.add('beat_'+b);
+ for(const p of ['Past','Present','Future','Path A','Path B','Guidance'])used.add('pos_'+p);
+ for(const s of ['prismAurora','chromaHolo','celestialGold','moonlitOpal'])used.add('prism_'+s);
  for(const key of used)assert.ok(key in STRINGS.en,`missing string: ${key}`);
 });
 
@@ -82,6 +85,8 @@ test('server reports health and serves the app shell with a strict CSP',async()=
  assert.equal((await fetch(origin+'/ritual-engine-3d.mjs')).status,200);
  assert.equal((await fetch(origin+'/vortex-choreography.mjs')).status,200);
  assert.equal((await fetch(origin+'/vortex-atmosphere.mjs')).status,200);
+ assert.equal((await fetch(origin+'/celestial-sphere.mjs')).status,200);
+ assert.equal((await fetch(origin+'/prism-reveal.mjs')).status,200);
 });
 
 test('server only serves allowlisted static files',async()=>{

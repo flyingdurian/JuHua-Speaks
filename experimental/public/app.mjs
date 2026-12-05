@@ -1,12 +1,15 @@
-import {DECK,shuffleDeck} from '/src/deck.mjs';
+import {DECK,BY_ID,shuffleDeck} from '/src/deck.mjs';
 import {createVisualSeed} from '/src/ritual-world/OrbitalField.mjs';
 import {CanvasOrbit} from '/src/ritual-world/CanvasOrbit.mjs';
 import {initCelestialSky} from '/src/ritual-world/CelestialSky.mjs';
 import {ExperimentalRitualWorld} from '/ritual-engine-3d.mjs';
 import {initVortexAtmosphere} from '/vortex-atmosphere.mjs';
+import {mountCelestialSphere} from '/celestial-sphere.mjs';
+import {renderPrismTableau,bindPrismTilt} from '/prism-reveal.mjs';
 import {STRINGS} from '/i18n.mjs';
 
 const shell=document.getElementById('ritual-shell');
+const worldRoot=document.getElementById('world-root');
 const stageUI=document.getElementById('stage-ui');
 const live=document.getElementById('live');
 const deckStatusEl=document.getElementById('deck-status');
@@ -19,7 +22,7 @@ const visualSeed=createVisualSeed();
 let entranceMode=visualSeed%2?'inside-out':'outside-in';
 
 const state={
- phase:'landing', // 'landing' | 'shuffle_ritual' | 'deck_formed' | 'slice1_checkpoint'
+ phase:'landing', // 'landing' | 'shuffle_ritual' | 'deck_formed' | 'sphere_select' | 'prism_reveal' | 'slice2_checkpoint'
  locale:savedLocale==='zh'?'zh':'en',
  question:'',
  spread:'insight',
@@ -27,6 +30,10 @@ const state={
  options:['',''],
  formError:'',
  deckOrder:null,
+ sphereInteractive:false,
+ picks:[], // [{id, orientation}]
+ revealed:[false,false,false],
+ prismStyle:'prism-aurora',
  paused:false,
  renderer:'webgl2',
  loadedCards:0,
@@ -38,8 +45,9 @@ const state={
 const t=(key,vars={})=>String(STRINGS[state.locale][key]??STRINGS.en[key]??key).replace(/\{(\w+)\}/g,(_,k)=>vars[k]??'');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const announce=msg=>{live.textContent='';requestAnimationFrame(()=>{live.textContent=msg})};
+const spreadRoles=()=>state.spread==='crossroads'?['Path A','Path B','Guidance']:['Past','Present','Future'];
 
-/* ---------- Persistent 3D Cosmos + Unified Cohesive Card Renderer ---------- */
+/* ---------- Persistent 3D Cosmos + Slice 1 World ---------- */
 initCelestialSky({
  mount:document.getElementById('space-background'),
  starCanvas:document.getElementById('star-canvas'),
@@ -49,6 +57,7 @@ initCelestialSky({
 
 const faceAssetForId=id=>`/assets/rws/${id}.jpg`;
 let world=null;
+let sphere=null;
 const onWorldStatus=evt=>{
  if(Number.isInteger(evt.loaded)&&evt.loaded!==state.loadedCards){
   state.loadedCards=evt.loaded;
@@ -59,7 +68,7 @@ const onWorldStatus=evt=>{
 
 try{
  world=new ExperimentalRitualWorld({
-  mount:document.getElementById('world-root'),
+  mount:worldRoot,
   cards:DECK,
   faceAssetForId,
   visualSeed,
@@ -71,7 +80,7 @@ try{
  state.renderer='canvas2d';
  try{
   world=new CanvasOrbit({
-   mount:document.getElementById('world-root'),
+   mount:worldRoot,
    cards:DECK,
    faceAssetForId,
    visualSeed,
@@ -86,19 +95,31 @@ try{
 initVortexAtmosphere({
  mount:document.getElementById('ritual-vortex-glow'),
  seed:visualSeed,
- getState:()=>world?.getVortexAtmosphere?.()||{intensity:0,progress:0,pulse:0,burst:0},
+ getState:()=>state.phase==='shuffle_ritual'?(world?.getVortexAtmosphere?.()||{intensity:0,canonAge:-1,nebula:0,burst:0}):{intensity:0,canonAge:-1,nebula:0,burst:0},
  reduceMotion:reduceMotion.matches
 });
 
-/* ---------- Chrome & Status ---------- */
+/* ---------- Chrome, Slice Rail & Status ---------- */
+function activeSliceNumber(){
+ if(['landing','shuffle_ritual','deck_formed'].includes(state.phase))return 1;
+ if(['sphere_select','prism_reveal','slice2_checkpoint'].includes(state.phase))return 2;
+ return 1;
+}
+
 function renderChrome(){
  document.documentElement.lang=state.locale==='zh'?'zh-CN':'en';
  const toggle=document.getElementById('lang-toggle');
  toggle.textContent=t('langToggle');
  toggle.setAttribute('aria-label',t('langToggleLabel'));
+ const sliceNum=activeSliceNumber();
  for(let i=1;i<=4;i++){
   const el=document.getElementById(`step-label-${i}`);
   if(el)el.textContent=t(`step${i}`);
+  const pill=document.querySelector(`.slice-pill[data-slice="${i}"]`);
+  if(pill){
+   pill.classList.toggle('is-active',i===sliceNum);
+   pill.classList.toggle('is-done',i<sliceNum);
+  }
  }
  const pill=document.getElementById('mode-pill');
  if(state.ai!==null){
@@ -106,6 +127,8 @@ function renderChrome(){
   pill.textContent=state.ai?t('modeAi'):t('modeLocal');
   pill.dataset.mode=state.ai?'ai':'local';
  }
+ const inSlice1=sliceNum===1;
+ pauseBtn.hidden=!inSlice1;
  pauseBtn.textContent=state.paused?t('resume'):t('pause');
  pauseBtn.setAttribute('aria-pressed',String(state.paused));
  replayBtn.textContent=t('replayEntrance');
@@ -120,7 +143,7 @@ function renderStatus(){
  deckStatusEl.dataset.ready=loaded>=78?'true':'false';
 }
 
-/* ---------- Views ---------- */
+/* ---------- Views: Slice 1 ---------- */
 function viewLanding(){
  const seg=(id,label)=>`<button type="button" class="seg ${state.spread===id?'is-active':''}" data-spread="${id}" aria-pressed="${state.spread===id}">${esc(label)}</button>`;
  const chip=(id,label)=>`<button type="button" class="chip ${state.lens===id?'is-active':''}" data-lens="${id}" aria-pressed="${state.lens===id}">${esc(label)}</button>`;
@@ -193,25 +216,74 @@ function viewDeckFormed(){
  </section>`;
 }
 
-function viewSlice1Checkpoint(){
- const spreadLabel=state.spread==='crossroads'
-  ?`${t('spreadCrossroads')} (${state.options[0]} · ${state.options[1]})`
-  :t('spreadInsight');
- const lensLabel=t(state.lens==='chinese'?'lensChinese':state.lens==='universal'?'lensUniversal':'lensWestern');
- return `<section class="checkpoint-wrap" aria-labelledby="cp-title">
-  <div class="checkpoint-card">
-   <p class="eyebrow"><span aria-hidden="true">✧</span> ${esc(t('slice1Eyebrow'))} <span aria-hidden="true">✧</span></p>
-   <h2 id="cp-title" class="checkpoint-title">${esc(t('slice1Title'))}</h2>
-   <p class="checkpoint-body">${esc(t('slice1Body'))}</p>
-   <dl class="checkpoint-meta">
-    <div><dt>${esc(t('slice1LockedQuestion'))}</dt><dd>“${esc(state.question)}”</dd></div>
-    <div><dt>${esc(t('slice1LockedSpread'))}</dt><dd>${esc(spreadLabel)}</dd></div>
-    <div><dt>${esc(t('slice1LockedLens'))}</dt><dd>${esc(lensLabel)}</dd></div>
-    <div><dt>${esc(t('slice1LockedDeck'))}</dt><dd>${esc(t('slice1DeckReady'))}</dd></div>
-   </dl>
+/* ---------- Views: Slice 2 (Sphere HUD + Prism Reveal + Checkpoint) ---------- */
+function viewSphereHud(){
+ if(!state.sphereInteractive){
+  return `<section class="sphere-hud is-flight" aria-live="polite">
+   <div class="ritual-anchor">
+    <span class="eyebrow"><span aria-hidden="true">✧</span> ${esc(t('sphereFlightEyebrow'))} <span aria-hidden="true">✧</span></span>
+    <h2 class="deck-ready-title">${esc(t('sphereFlightTitle'))}</h2>
+   </div>
+   <div class="ritual-caption">
+    <button type="button" class="skip-link" data-action="skip-flight">${esc(t('skipFlight'))}</button>
+   </div>
+  </section>`;
+ }
+ const roles=spreadRoles();
+ const count=state.picks.length;
+ const ready=count===3;
+ const slots=roles.map((role,i)=>{
+  const picked=state.picks[i];
+  const label=t('pos_'+role);
+  return `<div class="sphere-slot ${picked?'is-filled':''}">
+   <span class="sphere-slot-box">${picked?'<span class="sphere-slot-seal" aria-hidden="true">✦</span>':`<span class="sphere-slot-num">0${i+1}</span>`}</span>
+   <span class="sphere-slot-label">${esc(label)}</span>
+   ${picked?`<button type="button" class="slot-remove" data-remove-pick="${i}" aria-label="${esc(t('removeCard'))} ${i+1}">×</button>`:''}
+  </div>`;
+ }).join('');
+
+ return `<section class="sphere-hud is-interactive" aria-live="polite">
+  <div class="ritual-anchor">
+   <span class="eyebrow"><span aria-hidden="true">✧</span> ${esc(t('sphereEyebrow'))} <span aria-hidden="true">✧</span></span>
+   <h2 class="deck-ready-title">${esc(t('sphereTitle'))}</h2>
+   <p class="sphere-hint">${esc(ready?t('sphereReadyHint'):t('sphereHint',{n:count}))}</p>
+  </div>
+  <div class="sphere-dock">
+   <div class="sphere-slots">${slots}</div>
+   <div class="sphere-dock-actions">
+    ${ready
+     ?`<button type="button" class="cta-button" data-action="go-reveal">${esc(t('revealThree'))} <span aria-hidden="true">✧</span></button>`
+     :`<button type="button" class="dock-btn" data-action="fate-choose">${esc(t('letFateChoose'))} <span aria-hidden="true">✦</span></button>`}
+    <button type="button" class="dock-btn is-subtle" data-action="back-to-deck">${esc(t('backToDeck'))}</button>
+   </div>
+  </div>
+ </section>`;
+}
+
+function viewSlice2Checkpoint(){
+ const roles=spreadRoles();
+ const styleLabel=t('prism_'+state.prismStyle.replace(/-([a-z])/g,(_,c)=>c.toUpperCase()));
+ const summaryCards=state.picks.map((p,i)=>{
+  const card=BY_ID.get(p.id);
+  const rev=p.orientation==='reversed';
+  const name=state.locale==='zh'?card.zh:card.name;
+  return `<div class="cp-card-item">
+   <img src="/assets/rws/${esc(card.id)}.jpg" class="${rev?'is-reversed':''}" alt="${esc(card.name)}"/>
+   <span class="cp-role">${esc(t('pos_'+roles[i]))}</span>
+   <strong>${esc(name)}</strong>
+   <small class="${rev?'is-rev':''}">${esc(rev?t('reversed'):t('upright'))}</small>
+  </div>`;
+ }).join('');
+ return `<section class="checkpoint-wrap" aria-labelledby="cp2-title">
+  <div class="checkpoint-card is-wide">
+   <p class="eyebrow"><span aria-hidden="true">✧</span> ${esc(t('slice2Eyebrow'))} <span aria-hidden="true">✧</span></p>
+   <h2 id="cp2-title" class="checkpoint-title">${esc(t('slice2Title'))}</h2>
+   <p class="checkpoint-body">${esc(t('slice2Body'))}</p>
+   <div class="cp-cards">${summaryCards}</div>
+   <p class="cp-finish-note">${esc(t('prismStyleLabel'))}: <strong>${esc(styleLabel)}</strong></p>
    <div class="checkpoint-actions">
-    <button type="button" class="cta-button" data-action="back-to-deck">${esc(t('slice1BackDeck'))}</button>
-    <button type="button" class="ghost-button" data-action="edit-question">${esc(t('slice1Restart'))}</button>
+    <button type="button" class="cta-button" data-action="back-to-reveal">${esc(t('slice2BackReveal'))}</button>
+    <button type="button" class="ghost-button" data-action="redraw-sphere">${esc(t('slice2Redraw'))}</button>
    </div>
   </div>
  </section>`;
@@ -224,43 +296,58 @@ function beatTranslationKey(beat){
 
 function render(){
  shell.dataset.phase=state.phase;
- shell.classList.toggle('in-ritual',state.phase==='shuffle_ritual'||state.phase==='deck_formed'||state.phase==='slice1_checkpoint');
+ shell.classList.toggle('in-ritual',state.phase==='shuffle_ritual'||state.phase==='deck_formed');
+ shell.classList.toggle('in-sphere',state.phase==='sphere_select');
  renderChrome();
+ if(state.phase==='prism_reveal'){
+  stageUI.innerHTML=renderPrismTableau({
+   picks:state.picks,revealed:state.revealed,prismStyle:state.prismStyle,
+   spread:state.spread,options:state.options,locale:state.locale,t
+  });
+  bindPrismTilt(stageUI,reduceMotion.matches);
+  return;
+ }
  const view={
   landing:viewLanding,
   shuffle_ritual:viewShuffleRitual,
   deck_formed:viewDeckFormed,
-  slice1_checkpoint:viewSlice1Checkpoint
+  sphere_select:viewSphereHud,
+  slice2_checkpoint:viewSlice2Checkpoint
  }[state.phase];
  stageUI.innerHTML=view();
 }
 
-/* ---------- Form & Ritual Actions ---------- */
+/* ---------- Transitions & Actions ---------- */
 function syncForm(){
  const q=stageUI.querySelector('#question');if(q)state.question=q.value;
  const a=stageUI.querySelector('#option-a'),b=stageUI.querySelector('#option-b');
  if(a)state.options[0]=a.value;if(b)state.options[1]=b.value;
 }
 
+function setSlice1WorldVisible(visible){
+ if(!world?.canvas)return;
+ world.canvas.hidden=!visible;
+ world.setPaused(!visible||state.paused);
+}
+
+function disposeSphere(){
+ if(!sphere)return;
+ sphere.dispose();sphere=null;
+}
+
 function beginDivination(){
  syncForm();
  const question=state.question.trim();
- if(question.length<3){
-  state.formError=t('errQuestion');render();stageUI.querySelector('#question')?.focus();return;
- }
- if(state.spread==='crossroads'&&state.options.some(o=>!o.trim())){
-  state.formError=t('errOptions');render();stageUI.querySelector('#option-a')?.focus();return;
- }
+ if(question.length<3){state.formError=t('errQuestion');render();stageUI.querySelector('#question')?.focus();return;}
+ if(state.spread==='crossroads'&&state.options.some(o=>!o.trim())){state.formError=t('errOptions');render();stageUI.querySelector('#option-a')?.focus();return;}
  state.formError='';
  state.question=question;
  state.options=state.options.map(o=>o.trim());
  state.deckOrder=shuffleDeck(DECK).map(c=>c.id);
  if(state.paused){state.paused=false;world?.setPaused(false);}
- try{
-  if(world&&world.phase==='landing')world.beginAutoShuffle();
- }catch(err){
-  console.error('Shuffle preflight failed:',err);
- }
+ setSlice1WorldVisible(true);
+ try{if(world&&world.phase==='landing')world.beginAutoShuffle();}
+ catch(err){console.error('Shuffle preflight failed:',err);}
  state.lastBeat='approach';
  state.phase='shuffle_ritual';
  render();
@@ -278,9 +365,7 @@ function triggerShuffleAgain(){
   state.phase='shuffle_ritual';
   render();
   announce(t('beat_vortex'));
- }catch(err){
-  console.error('Shuffle again failed:',err);
- }
+ }catch(err){console.error('Shuffle again failed:',err);}
 }
 
 function skipToDeckFormed(){
@@ -292,9 +377,102 @@ function skipToDeckFormed(){
  announce(t('deckReadyTitle'));
 }
 
+function enterCelestialSphere(){
+ disposeSphere();
+ if(!state.deckOrder)state.deckOrder=shuffleDeck(DECK).map(c=>c.id);
+ setSlice1WorldVisible(false);
+ shell.classList.remove('vacuum-active');
+ state.picks=[];
+ state.revealed=[false,false,false];
+ state.sphereInteractive=reduceMotion.matches;
+ state.phase='sphere_select';
+ render();
+ try{
+  sphere=mountCelestialSphere({
+   mount:worldRoot,
+   deckIds:state.deckOrder,
+   reduceMotion:reduceMotion.matches,
+   onStateChange:info=>{
+    const changed=info.interactive!==state.sphereInteractive||info.choices.length!==state.picks.length;
+    state.sphereInteractive=info.interactive;
+    state.picks=info.choices;
+    if(changed&&state.phase==='sphere_select')render();
+   }
+  });
+ }catch(err){
+  console.error('Celestial sphere mount failed:',err);
+  // Graceful fallback: draw 3 from deckOrder and open prism reveal directly
+  state.picks=state.deckOrder.slice(0,3).map(id=>({id,orientation:Math.random()<.25?'reversed':'upright'}));
+  enterPrismReveal();
+ }
+}
+
+function backToFormedDeck(){
+ disposeSphere();
+ setSlice1WorldVisible(true);
+ world?.setPhase('deck_formed');
+ state.phase='deck_formed';
+ render();
+}
+
+function enterPrismReveal(){
+ if(state.picks.length!==3)return;
+ disposeSphere();
+ setSlice1WorldVisible(false);
+ state.revealed=[false,false,false];
+ state.phase='prism_reveal';
+ render();
+ announce(t('revealTitle'));
+}
+
+function revealSingleCard(index){
+ if(state.phase!=='prism_reveal'||state.revealed[index])return;
+ state.revealed[index]=true;
+ const btn=stageUI.querySelector(`.prism-card-btn[data-reveal-index="${index}"]`);
+ const slot=btn?.closest('.prism-slot');
+ if(btn&&slot){
+  btn.classList.add('is-revealed');
+  btn.setAttribute('aria-pressed','true');
+  slot.classList.add('is-open');
+  slot.querySelector('.prism-meta')?.classList.add('is-visible');
+ }
+ if(state.revealed.every(Boolean)){
+  const title=stageUI.querySelector('#prism-title');
+  const sub=stageUI.querySelector('.prism-sub');
+  if(title)title.textContent=t('revealDoneTitle');
+  if(sub)sub.textContent=t('revealDoneSub');
+  const revealAllBtn=stageUI.querySelector('[data-action="reveal-all"]');
+  if(revealAllBtn){
+   revealAllBtn.dataset.action='enter-artemis';
+   revealAllBtn.innerHTML=`${esc(t('summonArtemis'))} <span aria-hidden="true">✧</span>`;
+  }
+  announce(t('revealDoneTitle'));
+ }
+}
+
+function revealAllCards(){
+ const remaining=[0,1,2].filter(i=>!state.revealed[i]);
+ remaining.forEach((idx,step)=>{
+  setTimeout(()=>revealSingleCard(idx),reduceMotion.matches?0:step*240);
+ });
+}
+
+function setPrismStyle(style){
+ state.prismStyle=style;
+ const stage=stageUI.querySelector('.prism-stage');
+ if(stage)stage.dataset.prism=style;
+ stageUI.querySelectorAll('[data-prism-style]').forEach(btn=>{
+  const active=btn.dataset.prismStyle===style;
+  btn.classList.toggle('is-active',active);
+  btn.setAttribute('aria-pressed',String(active));
+ });
+}
+
 function returnToLanding(){
+ disposeSphere();
  state.phase='landing';
  shell.classList.remove('vacuum-active');
+ setSlice1WorldVisible(true);
  if(world){
   if(typeof world.resetToLanding==='function')world.resetToLanding();
   else world.resetGateB?.();
@@ -306,45 +484,53 @@ function returnToLanding(){
 
 /* ---------- Live Sync with Persistent 3D World ---------- */
 function syncWorldLoop(){
- if(world){
+ if(world&&state.phase==='shuffle_ritual'){
   const info=world.getShuffleState();
-  const atm=world.getVortexAtmosphere?.()||{intensity:0,burst:0};
-  shell.classList.toggle('vacuum-active',world.phase==='shuffle_ritual'&&(atm.intensity>.02||atm.burst>.02));
-
-  if(state.phase==='shuffle_ritual'){
-   if(world.phase==='deck_formed'){
-    state.phase='deck_formed';
-    render();
-    announce(t('deckReadyTitle'));
-   }else{
-    const beat=info.beat;
-    if(beat!==state.lastBeat){
-     state.lastBeat=beat;
-     const cap=document.getElementById('beat-caption');
-     if(cap)cap.textContent=t(beatTranslationKey(beat));
-    }
-    const fill=document.getElementById('beat-fill');
-    if(fill&&info.duration>0){
-     const pct=Math.max(0,Math.min(100,(info.age/info.duration)*100));
-     fill.style.setProperty('--pct',pct.toFixed(2)+'%');
-    }
+  const atm=world.getVortexAtmosphere?.()||{nebula:0,burst:0};
+  shell.classList.toggle('vacuum-active',atm.nebula>.02||atm.burst>.02);
+  if(world.phase==='deck_formed'){
+   state.phase='deck_formed';
+   shell.classList.remove('vacuum-active');
+   render();
+   announce(t('deckReadyTitle'));
+  }else{
+   const beat=info.beat;
+   if(beat!==state.lastBeat){
+    state.lastBeat=beat;
+    const cap=document.getElementById('beat-caption');
+    if(cap)cap.textContent=t(beatTranslationKey(beat));
+   }
+   const fill=document.getElementById('beat-fill');
+   if(fill&&info.duration>0){
+    const pct=Math.max(0,Math.min(100,(info.age/info.duration)*100));
+    fill.style.setProperty('--pct',pct.toFixed(2)+'%');
    }
   }
  }
  requestAnimationFrame(syncWorldLoop);
 }
 
-/* ---------- Event Listeners ---------- */
+/* ---------- Event Delegation ---------- */
 stageUI.addEventListener('click',event=>{
  const el=event.target.closest('button');if(!el)return;
  if(el.dataset.spread){syncForm();state.spread=el.dataset.spread;state.formError='';render();return}
  if(el.dataset.lens){syncForm();state.lens=el.dataset.lens;render();return}
  if(el.dataset.example){syncForm();state.question=t('example'+el.dataset.example);state.formError='';render();stageUI.querySelector('#question')?.focus();return}
+ if(el.dataset.removePick!==undefined){sphere?.deselectAt(Number(el.dataset.removePick));return}
+ if(el.dataset.revealIndex!==undefined){revealSingleCard(Number(el.dataset.revealIndex));return}
+ if(el.dataset.prismStyle){setPrismStyle(el.dataset.prismStyle);return}
  switch(el.dataset.action){
   case 'skip-shuffle':skipToDeckFormed();break;
   case 'shuffle-again':triggerShuffleAgain();break;
-  case 'enter-sphere':state.phase='slice1_checkpoint';render();announce(t('slice1Title'));break;
-  case 'back-to-deck':state.phase='deck_formed';render();break;
+  case 'enter-sphere':enterCelestialSphere();break;
+  case 'skip-flight':sphere?.skipFlight();break;
+  case 'fate-choose':sphere?.pickRemaining();break;
+  case 'go-reveal':enterPrismReveal();break;
+  case 'back-to-deck':backToFormedDeck();break;
+  case 'reveal-all':revealAllCards();break;
+  case 'redraw-sphere':enterCelestialSphere();break;
+  case 'enter-artemis':state.phase='slice2_checkpoint';render();announce(t('slice2Title'));break;
+  case 'back-to-reveal':state.phase='prism_reveal';render();break;
   case 'edit-question':returnToLanding();break;
  }
 });
@@ -360,6 +546,13 @@ stageUI.addEventListener('keydown',event=>{
   beginDivination();
  }
 });
+
+stageUI.addEventListener('error',event=>{
+ const img=event.target;if(!(img instanceof HTMLImageElement))return;
+ if(img.dataset.fallback&&!img.dataset.triedFallback){
+  img.dataset.triedFallback='1';img.src=img.dataset.fallback;
+ }
+},true);
 
 document.getElementById('lang-toggle').addEventListener('click',()=>{
  if(state.phase==='landing')syncForm();
