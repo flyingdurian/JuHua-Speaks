@@ -153,15 +153,23 @@ function cameraDistance(t){
 
 function makeSpherePoints(){
  const centerLon=Math.PI-orbitAngle(FLIGHT_DURATION);
+ const rows=3,perRow=26;
+ const rowLats=[-21.5,0,21.5]; // clean, wide 3-tier amphitheater with zero overlap
  return Array.from({length:CARD_COUNT},(_,i)=>{
-  const row=Math.floor(i/13),col=i%13;
-  const lat=(-64+row*25.6+(hash(i+21)-.5)*5.5)*Math.PI/180;
-  const lon=(col+(row%2)*.5+(hash(i+111)-.5)*.32)*Math.PI*2/13;
-  const radius=5.65+(hash(i+303)-.5)*.40;
-  const inLat=(-36+row*14.4+(hash(i+89)-.5)*3.8)*Math.PI/180;
-  const inLon=centerLon+((col+.5+(row%2)*.4)/13-.5)*Math.PI*2+(hash(i+111)-.5)*.07;
+  const sRow=Math.floor(i/13),sCol=i%13;
+  const lat=(-64+sRow*25.6+(hash(i+21)-.5)*5.5)*Math.PI/180;
+  const lon=(sCol+(sRow%2)*.5+(hash(i+111)-.5)*.32)*Math.PI*2/13;
+  const radius=5.65+(hash(i+303)-.5)*.36;
+
+  // Inside the Celestial Sphere: spacious, uniform, non-overlapping horizontal gallery
+  const inRow=Math.floor(i/perRow);
+  const inCol=i%perRow;
+  const inLat=rowLats[inRow]*Math.PI/180;
+  const stagger=(inRow===1)?.5:0;
+  const inLon=centerLon+((inCol+stagger)/perRow-.5)*Math.PI*2;
+  const inRadius=8.55;
   return {
-   i,radius,roll:(hash(i+404)-.5)*.24,
+   i,radius,inRadius,roll:(hash(i+404)-.5)*.22,
    dir:[Math.cos(lat)*Math.sin(lon),Math.sin(lat),Math.cos(lat)*Math.cos(lon)],
    inDir:[Math.cos(inLat)*Math.sin(inLon),Math.sin(inLat),Math.cos(inLat)*Math.cos(inLon)]
   };
@@ -204,7 +212,7 @@ function extrudeCard(corners,normal,camZ,slot,highlight,alpha){
  return verts;
 }
 
-function cardPose(pt,t,turn,yaw,pitch,selPct,hovPct){
+function cardPose(pt,t,turn,yaw,selPct,hovPct){
  const s=smooth((t-.75)/1.85);
  const inside=smooth((t-3.3)/1.8);
  const d=norm(mix3(pt.dir,pt.inDir,inside));
@@ -213,22 +221,24 @@ function cardPose(pt,t,turn,yaw,pitch,selPct,hovPct){
  const centerZ=t<.65?mix(.1,-.65,smooth(t/.65)):-.65;
  const stack=[n0[0]*o.depth+r0[0]*o.x+u0[0]*o.y,-.14+n0[1]*o.depth+r0[1]*o.x+u0[1]*o.y,centerZ+n0[2]*o.depth+r0[2]*o.x+u0[2]*o.y];
  const wave=Math.sin(s*Math.PI)*(.20+.10*Math.sin(pt.i*.33));
- const radius=pt.radius*(1-.14*selPct-.035*hovPct);
+ const baseRadius=mix(pt.radius,pt.inRadius,inside);
+ const radius=baseRadius*(1-.085*selPct-.025*hovPct);
  const world=[
   mix(stack[0],d[0]*radius,s)+wave*Math.sin(pt.i*.73+t*3.4),
   mix(stack[1],d[1]*radius,s)+wave*Math.cos(pt.i*.91+t*2.9),
   mix(stack[2],d[2]*radius,s)
  ];
- const gyroFade=1-smooth((t-4.2)/1.2);
+ const gyroFade=1-smooth((t-4.2)/1.0);
  const gPitch=(.11*Math.sin(t*1.35)+.09*Math.sin(t*.55+.4))*gyroFade;
  const gRoll=(.14*Math.sin(t*.92+.7))*gyroFade;
- const p=rotX(rotY(world,turn+yaw),pitch+gPitch);
- p[1]+=smooth(selPct)*(.32+.035*Math.sin(t*1.5+pt.i*.47))+.06*hovPct;
+ // Horizontal-only orbit inside sphere (vertical pitch locked cleanly to 0)
+ const p=rotX(rotY(world,turn+yaw),gPitch);
+ p[1]+=smooth(selPct)*(.14+.025*Math.sin(t*1.5+pt.i*.47))+.04*hovPct;
  const normal=norm(mix3(n0,d,s));
- const n=rotX(rotY(normal,turn+yaw),pitch+gPitch);
+ const n=rotX(rotY(normal,turn+yaw),gPitch);
  let right=norm(cross([0,1,0],n));if(Math.hypot(...right)<.3)right=[1,0,0];
  const up=norm(cross(n,right));
- const a=pt.roll*s+gRoll+Math.sin(Math.PI*s)*.30*Math.sin(pt.i*.47+t*5);
+ const a=pt.roll*s*(1-inside)+gRoll+Math.sin(Math.PI*s)*.30*Math.sin(pt.i*.47+t*5);
  const rr=right.map((v,i)=>Math.cos(a)*v+Math.sin(a)*up[i]);
  const uu=up.map((v,i)=>Math.cos(a)*v-Math.sin(a)*right[i]);
  return {position:p,normal:n,right:rr,up:uu};
@@ -278,7 +288,7 @@ export function mountCelestialSphere({mount,deckIds,reduceMotion=false,onStateCh
  const uTime=gl.getUniformLocation(program,'u_time');
 
  let disposed=false,raf=0,elapsed=reduceMotion?FLIGHT_DURATION:0,lastNow=0;
- let yaw=0,pitch=0,velYaw=0,velPitch=0;
+ let yaw=0,velYaw=0;
  let interactive=reduceMotion;
  let choices=[]; // [{id, orientation}]
  const selectedAt=new Map();
@@ -352,15 +362,14 @@ export function mountCelestialSphere({mount,deckIds,reduceMotion=false,onStateCh
   if(!interactive)return;
   canvas.setPointerCapture?.(e.pointerId);
   drag={id:e.pointerId,x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,moved:false};
-  velYaw=0;velPitch=0;
+  velYaw=0;
  };
  const onMove=e=>{
   if(drag&&drag.id===e.pointerId){
-   const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+   const dx=e.clientX-drag.x;
    if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)>6)drag.moved=true;
-   yaw-=dx*.0044;
-   pitch=clamp(pitch+dy*.0032,-.46,.46);
-   velYaw=-dx*.0016;velPitch=dy*.0011;
+   yaw-=dx*.0040;
+   velYaw=-dx*.0015;
    drag.x=e.clientX;drag.y=e.clientY;
    return;
   }
@@ -410,8 +419,8 @@ export function mountCelestialSphere({mount,deckIds,reduceMotion=false,onStateCh
    notify();
   }
   if(!drag&&interactive){
-   yaw+=velYaw;pitch=clamp(pitch+velPitch,-.46,.46);
-   velYaw*=.92;velPitch*=.90;
+   yaw+=velYaw;
+   velYaw*=.92;
   }
 
   resize();
@@ -427,7 +436,7 @@ export function mountCelestialSphere({mount,deckIds,reduceMotion=false,onStateCh
 
   const camZ=cameraDistance(elapsed);
   const turn=orbitAngle(elapsed);
-  const hw=.56,hh=.95;
+  const hw=.50,hh=.86;
   const verts=[];
   const hits=[];
 
@@ -436,7 +445,7 @@ export function mountCelestialSphere({mount,deckIds,reduceMotion=false,onStateCh
    const selTime=selectedAt.get(card.id);
    const selPct=selTime!==undefined?smooth((elapsed-selTime)/.45):0;
    const hovPct=(hoveredId===card.id&&selPct<.1)?1:0;
-   const p=cardPose(pt,elapsed,turn,yaw,pitch,selPct,hovPct);
+   const p=cardPose(pt,elapsed,turn,yaw,selPct,hovPct);
    const c0=[p.position[0]-p.right[0]*hw+p.up[0]*hh,p.position[1]-p.right[1]*hw+p.up[1]*hh,p.position[2]-p.right[2]*hw+p.up[2]*hh];
    const c1=[p.position[0]+p.right[0]*hw+p.up[0]*hh,p.position[1]+p.right[1]*hw+p.up[1]*hh,p.position[2]+p.right[2]*hw+p.up[2]*hh];
    const c2=[p.position[0]+p.right[0]*hw-p.up[0]*hh,p.position[1]+p.right[1]*hw-p.up[1]*hh,p.position[2]+p.right[2]*hw-p.up[2]*hh];
