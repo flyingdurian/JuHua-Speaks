@@ -1,10 +1,9 @@
 import {DECK,shuffleDeck} from '/src/deck.mjs';
 import {createVisualSeed} from '/src/ritual-world/OrbitalField.mjs';
-import {RitualWorld} from '/src/ritual-world/RitualWorld.mjs';
 import {CanvasOrbit} from '/src/ritual-world/CanvasOrbit.mjs';
-import {toCanonicalAge} from '/src/ritual-world/ReferenceRitual.mjs';
 import {initCelestialSky} from '/src/ritual-world/CelestialSky.mjs';
-import {initFlowMist} from '/flow-mist.mjs';
+import {ExperimentalRitualWorld} from '/ritual-engine-3d.mjs';
+import {initVortexAtmosphere} from '/vortex-atmosphere.mjs';
 import {STRINGS} from '/i18n.mjs';
 
 const shell=document.getElementById('ritual-shell');
@@ -33,15 +32,14 @@ const state={
  loadedCards:0,
  failedCards:0,
  ai:null,
- lastBeat:'',
- lastWorldPhase:'landing'
+ lastBeat:'approach'
 };
 
 const t=(key,vars={})=>String(STRINGS[state.locale][key]??STRINGS.en[key]??key).replace(/\{(\w+)\}/g,(_,k)=>vars[k]??'');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const announce=msg=>{live.textContent='';requestAnimationFrame(()=>{live.textContent=msg})};
 
-/* ---------- Persistent 3D Cosmos (CelestialSky + RitualWorld + FlowMist) ---------- */
+/* ---------- Persistent 3D Cosmos + Unified Cohesive Card Renderer ---------- */
 initCelestialSky({
  mount:document.getElementById('space-background'),
  starCanvas:document.getElementById('star-canvas'),
@@ -60,7 +58,7 @@ const onWorldStatus=evt=>{
 };
 
 try{
- world=new RitualWorld({
+ world=new ExperimentalRitualWorld({
   mount:document.getElementById('world-root'),
   cards:DECK,
   faceAssetForId,
@@ -85,10 +83,10 @@ try{
  }
 }
 
-initFlowMist({
+initVortexAtmosphere({
  mount:document.getElementById('ritual-vortex-glow'),
  seed:visualSeed,
- getAge:()=>world?.phase==='shuffle_ritual'&&world.shuffleStyle==='auto'?toCanonicalAge(world.getShuffleState().age):-1,
+ getState:()=>world?.getVortexAtmosphere?.()||{intensity:0,progress:0,pulse:0,burst:0},
  reduceMotion:reduceMotion.matches
 });
 
@@ -187,14 +185,9 @@ function viewDeckFormed(){
   </div>
   <div class="deck-dock">
    <button type="button" class="cta-button" data-action="enter-sphere">${esc(t('enterSphere'))} <span aria-hidden="true">✧</span></button>
-   <div class="shuffle-strip" role="group" aria-label="${esc(t('shuffleAgain'))}">
-    <span class="strip-label">${esc(t('shuffleAgain'))}</span>
-    <div class="strip-buttons">
-     <button type="button" class="dock-btn" data-shuffle-style="cosmic">${esc(t('styleCosmic'))}</button>
-     <button type="button" class="dock-btn" data-shuffle-style="riffle">${esc(t('styleRiffle'))}</button>
-     <button type="button" class="dock-btn" data-shuffle-style="wash">${esc(t('styleWash'))}</button>
-     <button type="button" class="dock-btn is-subtle" data-action="edit-question">${esc(t('editQuestion'))}</button>
-    </div>
+   <div class="dock-secondary">
+    <button type="button" class="dock-btn" data-action="shuffle-again">${esc(t('shuffleAgainBtn'))} <span aria-hidden="true">↻</span></button>
+    <button type="button" class="dock-btn is-subtle" data-action="edit-question">${esc(t('editQuestion'))}</button>
    </div>
   </div>
  </section>`;
@@ -225,8 +218,8 @@ function viewSlice1Checkpoint(){
 }
 
 function beatTranslationKey(beat){
- const known=['approach','vortex','implosion','suspension','detonation','globe','dispersal','three_piles','pile_shuffle','consolidation'];
- return known.includes(beat)?`beat_${beat}`:'beat_custom';
+ const known=['approach','vortex','implosion','detonation','globe','three_piles','pile_shuffle','consolidation'];
+ return known.includes(beat)?`beat_${beat}`:'beat_vortex';
 }
 
 function render(){
@@ -274,17 +267,19 @@ function beginDivination(){
  announce(t('beat_approach'));
 }
 
-function replayPhysicalShuffle(style){
+function triggerShuffleAgain(){
  if(!world||world.phase!=='deck_formed')return;
  if(state.paused){state.paused=false;world.setPaused(false);}
+ state.deckOrder=shuffleDeck(DECK).map(c=>c.id);
  try{
-  world.playShuffle(style);
-  state.lastBeat='custom';
+  if(typeof world.shuffleAgain==='function')world.shuffleAgain();
+  else world.playShuffle('cosmic');
+  state.lastBeat='vortex';
   state.phase='shuffle_ritual';
   render();
-  announce(t('beat_custom'));
+  announce(t('beat_vortex'));
  }catch(err){
-  console.error('Physical shuffle failed:',err);
+  console.error('Shuffle again failed:',err);
  }
 }
 
@@ -301,7 +296,8 @@ function returnToLanding(){
  state.phase='landing';
  shell.classList.remove('vacuum-active');
  if(world){
-  world.resetGateB();
+  if(typeof world.resetToLanding==='function')world.resetToLanding();
+  else world.resetGateB?.();
   if(state.paused){state.paused=false;world.setPaused(false);}
  }
  render();
@@ -312,8 +308,8 @@ function returnToLanding(){
 function syncWorldLoop(){
  if(world){
   const info=world.getShuffleState();
-  const isVacuum=world.phase==='shuffle_ritual'&&world.shuffleStyle==='auto'&&['approach','vortex','implosion'].includes(info.beat);
-  shell.classList.toggle('vacuum-active',isVacuum);
+  const atm=world.getVortexAtmosphere?.()||{intensity:0,burst:0};
+  shell.classList.toggle('vacuum-active',world.phase==='shuffle_ritual'&&(atm.intensity>.02||atm.burst>.02));
 
   if(state.phase==='shuffle_ritual'){
    if(world.phase==='deck_formed'){
@@ -321,7 +317,7 @@ function syncWorldLoop(){
     render();
     announce(t('deckReadyTitle'));
    }else{
-    const beat=world.shuffleStyle==='auto'?info.beat:'custom';
+    const beat=info.beat;
     if(beat!==state.lastBeat){
      state.lastBeat=beat;
      const cap=document.getElementById('beat-caption');
@@ -334,7 +330,6 @@ function syncWorldLoop(){
     }
    }
   }
-  state.lastWorldPhase=world.phase;
  }
  requestAnimationFrame(syncWorldLoop);
 }
@@ -345,9 +340,9 @@ stageUI.addEventListener('click',event=>{
  if(el.dataset.spread){syncForm();state.spread=el.dataset.spread;state.formError='';render();return}
  if(el.dataset.lens){syncForm();state.lens=el.dataset.lens;render();return}
  if(el.dataset.example){syncForm();state.question=t('example'+el.dataset.example);state.formError='';render();stageUI.querySelector('#question')?.focus();return}
- if(el.dataset.shuffleStyle){replayPhysicalShuffle(el.dataset.shuffleStyle);return}
  switch(el.dataset.action){
   case 'skip-shuffle':skipToDeckFormed();break;
+  case 'shuffle-again':triggerShuffleAgain();break;
   case 'enter-sphere':state.phase='slice1_checkpoint';render();announce(t('slice1Title'));break;
   case 'back-to-deck':state.phase='deck_formed';render();break;
   case 'edit-question':returnToLanding();break;

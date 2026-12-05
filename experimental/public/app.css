@@ -53,9 +53,9 @@ p{margin:0}
 .ritual-shell.in-ritual.vacuum-active .space-background{opacity:.30}
 .ritual-shell.in-ritual.vacuum-active .space-background .nebula-texture{opacity:.28}
 
-.ritual-vortex-glow{z-index:1;mix-blend-mode:screen;opacity:0;transition:opacity .25s ease}
-.ritual-shell.vacuum-active .ritual-vortex-glow{opacity:.88}
-.advected-mist{position:absolute;inset:0;width:100%;height:100%;filter:blur(.6px)}
+.ritual-vortex-glow{z-index:1;mix-blend-mode:screen;opacity:0;transition:opacity .35s ease}
+.ritual-shell.vacuum-active .ritual-vortex-glow{opacity:1}
+.vortex-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 
 .world-root{z-index:2;contain:layout paint}
 .world-root canvas{display:block;position:absolute;inset:0;width:100%;height:100%}
@@ -236,20 +236,19 @@ p{margin:0}
 /* ---------- Deck Formed Dock ---------- */
 .deck-ready-title{font-size:clamp(24px,3vw,34px);color:#fbf4e6;margin-top:6px;text-shadow:0 2px 22px rgba(0,0,0,.95)}
 .deck-dock{
- pointer-events:auto;display:grid;justify-items:center;gap:14px;
- padding:16px 22px 14px;border-radius:22px;
- background:linear-gradient(180deg,rgba(10,12,26,.72),rgba(6,8,18,.80));
+ pointer-events:auto;display:grid;justify-items:center;gap:12px;
+ padding:16px 22px 15px;border-radius:22px;
+ background:linear-gradient(180deg,rgba(10,12,26,.70),rgba(6,8,18,.78));
  border:1px solid var(--gold-line);
  box-shadow:0 20px 54px rgba(0,0,0,.62),inset 0 1px 0 rgba(250,230,184,.12);
  backdrop-filter:blur(14px);
  animation:fadeSlide .5s var(--ease) both;
 }
-.shuffle-strip{display:grid;justify-items:center;gap:8px}
-.strip-label{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--muted)}
-.strip-buttons{display:flex;flex-wrap:wrap;justify-content:center;gap:7px}
+.dock-secondary{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
 .dock-btn{
- padding:7px 14px;border-radius:999px;font-size:12px;letter-spacing:.06em;
- border:1px solid var(--gold-line);background:rgba(231,200,136,.07);color:var(--ink);
+ display:inline-flex;align-items:center;gap:6px;
+ padding:7px 16px;border-radius:999px;font-size:12.5px;letter-spacing:.05em;
+ border:1px solid var(--gold-line);background:rgba(231,200,136,.08);color:var(--ink);
  transition:background .18s,border-color .18s,transform .18s;
 }
 .dock-btn:hover{background:rgba(231,200,136,.18);border-color:var(--gold-line-strong);transform:translateY(-1px)}
