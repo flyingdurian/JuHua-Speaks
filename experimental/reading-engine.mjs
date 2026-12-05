@@ -1,5 +1,5 @@
 /**
- * Authentic, richly crafted Tarot reading engine for Artemis (JuHua Speaks).
+ * Authentic, richly crafted Tarot reading engine for Artemis (Moonlit Lantern · 月下灯).
  * Used when no AI provider is configured, or when the provider fails.
  * Output strictly satisfies validateAiReading() so AI and on-device readings
  * share one seamless ceremonial experience.

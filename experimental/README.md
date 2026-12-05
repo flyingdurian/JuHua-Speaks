@@ -1,4 +1,4 @@
-# JuHua Speaks — experimental modern reading app
+# Moonlit Lantern (月下灯) — experimental modern Tarot reading app
 
 A clean, self-contained rebuild of the three-card reading flow, kept separate from the gate previews so it can be iterated on freely.
 

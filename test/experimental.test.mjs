@@ -89,6 +89,7 @@ test('server reports health and serves the app shell with a strict CSP',async()=
  assert.equal((await fetch(origin+'/celestial-sphere.mjs')).status,200);
  assert.equal((await fetch(origin+'/prism-reveal.mjs')).status,200);
  assert.equal((await fetch(origin+'/artemis-stage.mjs')).status,200);
+ assert.equal((await fetch(origin+'/logo-moonlit-lantern.svg')).status,200);
  assert.equal((await fetch(origin+'/assets/artemis/artemis_warm_welcome.webp')).status,200);
 });
 

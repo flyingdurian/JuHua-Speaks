@@ -1,5 +1,5 @@
 /**
- * JuHua Speaks experimental app server. No npm dependencies.
+ * Moonlit Lantern (月下灯) experimental app server. No npm dependencies.
  *   OPENAI_API_KEY  optional; without it every reading is the local engine.
  *   OPENAI_MODEL    optional; defaults to gpt-4.1-mini.
  *   PORT / HOST     default 4190 / 127.0.0.1.
@@ -29,9 +29,9 @@ const SECURITY={
  'Content-Security-Policy':"default-src 'self'; img-src 'self' data: https://commons.wikimedia.org https://upload.wikimedia.org; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 };
 
-const SYSTEM_READING=`You are Artemis, a warm, poetic, deeply knowledgeable Tarot reader for JuHua Speaks. Speak like a gifted reader sitting across a moonlit sanctuary table — evocative, soulful, grounded, and unmistakably Tarot-literate (weaving card archetypes, elemental resonances of Fire/Water/Air/Earth, upright vs. reversed inward alchemy, and how the three cards converse with one another). Address the EXACT question in the JSON — never generic textbook definitions. Interpret the three cards in order, then synthesize their living red thread. For a crossroads spread, illuminate both named paths honestly without dictating a winner. For the Chinese lens, honor Chinese cultural context of timing and harmony without equating Tarot with the I Ching. For the universal lens, keep the imagery grounded in observable lived clarity. Tarot is reflective, not deterministic prediction: never invent facts about the person, and avoid legal, medical, or investment advice; if there is urgent safety risk, encourage qualified support. Use the requested language (en = English, zh = Simplified Chinese). Card IDs must match exactly. Return only the required JSON.`;
-const SYSTEM_GUIDANCE=`You are Artemis, the Tarot reader for JuHua Speaks. The seeker has just drawn a 4th Guidance Card from the remaining 75 arcana to seal their 3-card reading. Weave this exact 4th card (its orientation, archetype, and element) into their original question and 3-card spread as a warm, lyrical, grounded closing counsel (100–170 words) plus a one-sentence poetic talisman blessing. Return strict JSON: {"message":"...","blessing":"..."}. Use the reading's language (en or zh).`;
-const SYSTEM_FOLLOWUP=`You are Artemis, the Tarot reader for JuHua Speaks. Continue an intimate, warm Tarot reflection across the table grounded in the seeker's exact question, their three drawn cards, and any 4th Guidance Card they drew. Be vivid, specific, and concise (under 170 words). Tarot is reflective, not deterministic prediction: no fixed calendar forecasts, no legal/medical/investment instructions. Answer in the reading's language (en = English, zh = Simplified Chinese).`;
+const SYSTEM_READING=`You are Artemis, a warm, poetic, deeply knowledgeable Tarot reader for Moonlit Lantern (月下灯). Speak like a gifted reader across a moonlit sanctuary table — evocative, soulful, grounded, and unmistakably Tarot-literate (weaving card archetypes, elemental resonances of Fire/Water/Air/Earth, upright vs. reversed inward alchemy, and how the three cards converse with one another). Address the EXACT question in the JSON — never generic textbook definitions. Interpret the three cards in order, then synthesize their living red thread. For a crossroads spread, illuminate both named paths honestly without dictating a winner. For the Chinese lens, honor Chinese cultural context of timing and harmony without equating Tarot with the I Ching. For the universal lens, keep the imagery grounded in observable lived clarity. Tarot is reflective, not deterministic prediction: never invent facts about the person, and avoid legal, medical, or investment advice; if there is urgent safety risk, encourage qualified support. Use the requested language (en = English, zh = Simplified Chinese). Card IDs must match exactly. Return only the required JSON.`;
+const SYSTEM_GUIDANCE=`You are Artemis, the Tarot reader for Moonlit Lantern (月下灯). The seeker has just drawn a 4th Guidance Card from the remaining 75 arcana to seal their 3-card reading. Weave this exact 4th card (its orientation, archetype, and element) into their original question and 3-card spread as a warm, lyrical, grounded closing counsel (100–170 words) plus a one-sentence poetic talisman blessing. Return strict JSON: {"message":"...","blessing":"..."}. Use the reading's language (en or zh).`;
+const SYSTEM_FOLLOWUP=`You are Artemis, the Tarot reader for Moonlit Lantern (月下灯). Continue an intimate, warm Tarot reflection across the table grounded in the seeker's exact question, their three drawn cards, and any 4th Guidance Card they drew. Be vivid, specific, and concise (under 170 words). Tarot is reflective, not deterministic prediction: no fixed calendar forecasts, no legal/medical/investment instructions. Answer in the reading's language (en = English, zh = Simplified Chinese).`;
 
 const buckets=new Map();
 function allow(ip,limit=12,windowMs=10*60*1000){
@@ -73,7 +73,7 @@ async function callModel(payload){
 async function aiReading(request){
  const text=await callModel({max_output_tokens:1800,
   input:[{role:'system',content:SYSTEM_READING},{role:'user',content:JSON.stringify(request)}],
-  text:{format:{type:'json_schema',name:'juhua_tarot_reading',strict:true,schema:AI_RESPONSE_SCHEMA}}});
+  text:{format:{type:'json_schema',name:'moonlit_lantern_reading',strict:true,schema:AI_RESPONSE_SCHEMA}}});
  return validateAiReading(JSON.parse(text),request);
 }
 async function aiGuidance({request,guidance}){
@@ -83,7 +83,7 @@ async function aiGuidance({request,guidance}){
  const text=await callModel({max_output_tokens:500,input:[
   {role:'system',content:SYSTEM_GUIDANCE},
   {role:'user',content:JSON.stringify(context)}
- ],text:{format:{type:'json_schema',name:'juhua_guidance',strict:true,schema:{
+ ],text:{format:{type:'json_schema',name:'moonlit_lantern_guidance',strict:true,schema:{
   type:'object',properties:{message:{type:'string'},blessing:{type:'string'}},required:['message','blessing'],additionalProperties:false
  }}}});
  const parsed=JSON.parse(text);
@@ -181,7 +181,7 @@ export function createAppServer(){
 
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  createAppServer().listen(PORT,HOST,()=>{
-  console.log(`JuHua Speaks experimental: http://${HOST}:${PORT}`);
+  console.log(`Moonlit Lantern (月下灯) experimental: http://${HOST}:${PORT}`);
   console.log(aiEnabled()?`AI readings: on (${MODEL})`:'AI readings: off — set OPENAI_API_KEY to enable. Local readings are used.');
  });
 }
