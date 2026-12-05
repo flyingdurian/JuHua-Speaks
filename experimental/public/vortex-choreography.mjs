@@ -1,13 +1,14 @@
 /**
  * Experimental Slice 1 — cohesive 3D card choreography.
  *
- * Key upgrades over legacy Gate B:
- * 1. True 3D swirling spiral funnel vortex on Begin Divination.
- * 2. Exact C1-continuous settle from 3-pile consolidation into the resting deck
- *    (fixes the negative-denominator bug and 103-degree orientation snap).
- * 3. Seamless "Shuffle Again" loop starting directly from the live resting pose.
+ * - Restores the authentic 3D corkscrew card ribbon (VortexRibbon.mjs) for the
+ *   opening vortex, enhanced with volumetric nebula clouds in vortex-atmosphere.mjs.
+ * - Preserves exact C1-continuous settlement from the 3-pile consolidation into
+ *   the resting deck (0.000 snap/orientation jump).
+ * - Seamless "Shuffle again" loop starting directly from the live resting pose.
  */
 import {sampleLandingPose,landingAttitude} from '/src/ritual-world/OrbitalField.mjs';
+import {sampleVortexCard,vortexCamera,rotateVortexBasis} from '/src/ritual-world/VortexRibbon.mjs';
 import {positionOrganicSheet} from '/src/ritual-world/OrganicDeck.mjs';
 
 const N=78,TAU=Math.PI*2,GOLDEN=Math.PI*(3-Math.sqrt(5));
@@ -80,18 +81,18 @@ function blend(a,b,t){
 }
 
 /* ---------- Timeline Contracts ---------- */
-export const INITIAL_DURATION=10.4;
+export const INITIAL_DURATION=10.6;
 export const RESHUFFLE_DURATION=5.2;
 
 export const INITIAL_BEATS=Object.freeze([
- {id:'approach',start:0,end:.75},
- {id:'vortex',start:.75,end:4.10},
- {id:'implosion',start:4.10,end:4.85},
- {id:'detonation',start:4.85,end:5.60},
- {id:'globe',start:5.60,end:7.45},
- {id:'three_piles',start:7.45,end:8.35},
- {id:'pile_shuffle',start:8.35,end:9.50},
- {id:'consolidation',start:9.50,end:INITIAL_DURATION}
+ {id:'approach',start:0,end:.70},
+ {id:'vortex',start:.70,end:3.65},
+ {id:'implosion',start:3.65,end:4.35},
+ {id:'detonation',start:4.35,end:5.15},
+ {id:'globe',start:5.15,end:7.35},
+ {id:'three_piles',start:7.35,end:8.30},
+ {id:'pile_shuffle',start:8.30,end:9.55},
+ {id:'consolidation',start:9.55,end:INITIAL_DURATION}
 ]);
 
 export const RESHUFFLE_BEATS=Object.freeze([
@@ -119,8 +120,7 @@ const REST_SCALE=1.14;
 
 /**
  * Single source of truth for the formed, resting 78-card deck.
- * At idleAge === 0, sway === 0 so consolidation blends bit-for-bit seamlessly
- * into the exact resting position, orientation, and scale.
+ * At idleAge === 0, sway === 0 so consolidation arrives with 0.000 delta.
  */
 export function restingDeckPose(card,idleAge=0){
  const t=Math.max(0,idleAge);
@@ -134,113 +134,86 @@ export function restingDeckPose(card,idleAge=0){
  return pose(positionOrganicSheet(center,basis,card.orbitSlot),basis,REST_SCALE);
 }
 
-/* ---------- True 3D Swirling Cosmic Vortex ---------- */
-/**
- * Evaluates a real 3D logarithmic spiral whirlpool pulling all 78 cards
- * inward along 3 sweeping arms toward a glowing central throat.
- */
-export function sampleCosmicVortex(card,u,time){
+/* ---------- Original 3D Corkscrew Ribbon Vortex (from VortexRibbon.mjs) ---------- */
+function originalCorkscrewPose(card,canonT){
  const k=card.orbitSlot,seed=card.visualSeed>>>0;
  const rnd=n=>hash(k+n,seed);
- const arm=k%3;
- const slotInArm=Math.floor(k/3)/26; // 0..1 along arm
- // Cards continuously travel inward along the spiral arm as u progresses.
- const pull=smoother(clamp(u));
- const sBase=clamp(1-slotInArm*.84-.22*pull+.06*Math.sin(time*1.3+k*.37),.08,1.06);
- const funnelTighten=1-.58*smoother((u-.45)/.55);
- const radius=(1.05+7.85*Math.pow(sBase,.88))*funnelTighten;
-
- // Accelerating angular spin: inner cards orbit faster (Keplerian whirlpool feel).
- const angularBase=1.4*u+4.6*u*u;
- const kepler=1+(1-sBase)*.85;
- const spiralTwist=sBase*TAU*1.65;
- const theta=arm*(TAU/3)+spiralTwist-angularBase*TAU*.52*kepler+(rnd(7)-.5)*.22;
-
- // Funnel depth: outer rim closer to camera, inner throat plunges deeper into space.
- const localX=radius*Math.cos(theta);
- const localY=radius*.82*Math.sin(theta);
- const localZ=-10.2-(1-sBase)*13.8-1.4*Math.sin(theta*2+time);
-
- // Gentle 3D camera tilt so the funnel's depth & spiral arms read unmistakably.
- const tiltX=.28+.06*Math.sin(u*Math.PI);
- const tiltY=-.16*Math.sin(u*Math.PI);
- const pivotZ=localZ+17.2;
- const cy=Math.cos(tiltY),sy=Math.sin(tiltY);
- const rx=localX*cy+pivotZ*sy,rz1=-localX*sy+pivotZ*cy;
- const cx=Math.cos(tiltX),sx=Math.sin(tiltX);
- const ry=localY*cx-rz1*sx,rz=localY*sx+rz1*cx-17.2;
-
- // Featured cards briefly face the camera as they whip across the foreground arc.
- const featured=(k%5===1);
- const frontSweep=featured?Math.max(0,Math.sin(theta+.4))*smoother(clamp(u/.35))*(1-smoother((u-.78)/.22)):0;
- const yaw=(featured?Math.PI:0)+.32*Math.sin(theta)+.24*Math.cos(time*2.2+k*.21);
- const pitch=.26*Math.cos(theta)+.18*(1-sBase);
- const roll=theta+Math.PI*.5+.18*Math.sin(k*.6);
- let attitude=facing(yaw,pitch,roll);
- if(frontSweep>.05){
-  attitude=orientedFrom(slerp(attitude.normal,[0,0,1],frontSweep*.78),attitude.right);
+ const v=sampleVortexCard(k,seed,canonT);
+ const theta=v.theta,stream=v.lane;
+ const illustrated=(k%11===2||k%17===6||k%13===3);
+ const yaw=(illustrated?Math.PI:0)+.23*Math.sin(theta*.75+k*.17)+.20*Math.sin(canonT*2.4+k*.31);
+ const pitch=.29*Math.sin(theta*.52+k*.47)+.10*Math.sin(canonT*3+k*.23);
+ const localRoll=theta+.20*Math.sin(k*.73)+[0,.16,-.12][stream];
+ const localAtt=facing(yaw,pitch,localRoll);
+ let attitude=orientedFrom(rotateVortexBasis(localAtt.normal,canonT),rotateVortexBasis(localAtt.right,canonT));
+ if(v.gust>0&&illustrated){
+  attitude=orientedFrom(slerp(attitude.normal,[0,0,1],v.gust*.66),attitude.right);
  }
-
- const scale=mix(.86,.56,1-sBase)*mix(1,.82,smoother((u-.62)/.38))+(featured?.08:0);
- return pose([rx,ry,rz],attitude,scale);
+ const align=smoother((v.neck-.38)/.62)*.90;
+ if(align>.001){
+  const target=facing(REST_YAW,REST_PITCH,0);
+  attitude=orientedFrom(slerp(attitude.normal,target.normal,align),vmix(attitude.right,target.right,align));
+ }
+ const backGain=1+.78*smoother((canonT-3.05)/.69)+.16*smoother((canonT-4.23)/.50);
+ const scale=((illustrated?.78:(.29+.10*rnd(39))*backGain)+.025*Math.sin(canonT*1.35+k*.24))*vortexCamera(canonT).cardGain;
+ return pose(v.position,attitude,scale);
 }
 
-/** Envelope (0..1) driving the synchronized Canvas2D luminous vortex ribbons & core glow. */
+/** Envelope (0..1) driving the synchronized nebulous celestial cloud bloom + velocity wisps. */
 export function vortexAtmosphereState(style,age){
  if(style==='again'){
-  if(age<0||age>2.8)return {intensity:0,progress:0,pulse:0,burst:0};
-  const u=clamp(age/2.35);
-  const fadeIn=ease(age/.45);
-  const fadeOut=1-ease((age-2.15)/.55);
-  return {intensity:fadeIn*fadeOut*.92,progress:u,pulse:smoother((u-.55)/.45),burst:0};
+  if(age<0||age>2.9)return {intensity:0,canonAge:-1,nebula:0,burst:0};
+  const canonAge=mix(1.35,5.25,clamp(age/2.35));
+  const fadeIn=ease(age/.50);
+  const fadeOut=1-ease((age-2.10)/.75);
+  return {intensity:fadeIn*fadeOut,canonAge,nebula:fadeIn*fadeOut,burst:0};
  }
- if(age<0||age>5.7)return {intensity:0,progress:0,pulse:0,burst:0};
- const u=clamp((age-.35)/4.3);
- const fadeIn=ease((age-.20)/.85);
- const fadeOut=1-ease((age-4.65)/.70);
- const pulse=smoother((age-3.85)/.95)*(1-ease((age-4.85)/.55));
- const burst=Math.sin(Math.PI*clamp((age-4.75)/.80));
- return {intensity:fadeIn*fadeOut,progress:u,pulse,burst:Math.max(0,burst)};
+ if(age<0||age>5.5)return {intensity:0,canonAge:-1,nebula:0,burst:0};
+ const canonAge=mix(1.10,5.45,clamp((age-.70)/(3.65-.70)));
+ const fadeIn=ease((age-.15)/.80);
+ const fadeOut=1-ease((age-4.25)/.95);
+ const burst=Math.sin(Math.PI*clamp((age-4.25)/.85));
+ return {intensity:fadeIn*fadeOut,canonAge:age>=.70&&age<=4.35?canonAge:-1,nebula:fadeIn*fadeOut,burst:Math.max(0,burst)};
 }
 
 /* ---------- Core, Globe, Three Piles & Cohesive Settle ---------- */
 function corePocketPose(card,t){
- const basis=facing(REST_YAW+.06*Math.sin(t*.6),REST_PITCH,.02*Math.sin(t));
- return pose(positionOrganicSheet([0,-.06,-16.0],basis,card.orbitSlot),basis,1.04);
+ const basis=facing(REST_YAW+.05*Math.sin(t*.4),REST_PITCH,.018*Math.sin(t*.6));
+ return pose(positionOrganicSheet([0,-.06,-16.0],basis,card.orbitSlot),basis,1.05);
 }
 
 function globePose(card,t){
  const k=card.orbitSlot,seed=card.visualSeed>>>0;
  const rnd=n=>hash(k+n,seed);
- const time=t-4.85;
- const active=ease((t-5.3)/.55)*(1-ease((t-7.1)/.35));
+ const time=t-4.35;
+ const active=ease((t-4.8)/.55)*(1-ease((t-6.95)/.35));
  const stream=k%3,band=Math.floor(k/3);
- const lat=clamp(1-2*(k+.5)/N+active*(.19*Math.sin(time*4.2+stream*TAU/3+band*.21)+.05*Math.sin(time*7.8+k*.31)),-.96,.96);
+ const lat=clamp(1-2*(k+.5)/N+active*(.20*Math.sin(time*4.4+stream*TAU/3+band*.21)+.05*Math.sin(time*8.0+k*.31)),-.96,.96);
  const ring=Math.sqrt(Math.max(0,1-lat*lat));
- const phi=k*GOLDEN+.20*(rnd(14)-.5)+active*(.48*Math.sin(time*3.4+stream*TAU/3+band*.12)+.16*Math.cos(time*5.8+k*.22));
+ const phi=k*GOLDEN+.21*(rnd(14)-.5)+active*(.50*Math.sin(time*3.5+stream*TAU/3+band*.12)+.17*Math.cos(time*6.0+k*.22));
  const p=[ring*Math.cos(phi),lat,ring*Math.sin(phi)];
- const spin=time*1.38,cs=Math.cos(spin),ss=Math.sin(spin);
+ const spin=time*1.35,cs=Math.cos(spin),ss=Math.sin(spin);
  const x=p[0]*cs+p[2]*ss,zz=-p[0]*ss+p[2]*cs;
- const bank=.20+.11*Math.sin(time*.7);
+ const bank=.20+.12*Math.sin(time*.67);
  const cb=Math.cos(bank),sb=Math.sin(bank);
  const y=p[1]*cb-zz*sb,z=p[1]*sb+zz*cb;
- const R=(k<66?5.45:4.45)+.30*Math.sin(k*.74+time*1.5);
- const pos=[R*x,R*y,-14.1+R*z];
- let normal=norm([x+.11*Math.sin(time*2+k),y+.09*Math.sin(time*1.7+k*.6),z+.13*Math.sin(time*2.4+k*.4)]);
+ const R=(k<66?5.55:4.50)+.32*Math.sin(k*.74+time*1.5);
+ const pos=[R*x,R*y,-14.0+R*z];
+ let normal=norm([x+.12*Math.sin(time*2.1+k),y+.09*Math.sin(time*1.8+k*.6),z+.14*Math.sin(time*2.5+k*.4)]);
  if(k%8===0)normal=norm([normal[0],normal[1],-Math.abs(normal[2])]);
- const roll=.72*Math.sin(time*2.1+k*.5)+.24*Math.cos(k*.37);
- return pose(pos,orientedFrom(normal,[Math.cos(roll),Math.sin(roll),.06]),.78+.11*rnd(37));
+ const roll=.75*Math.sin(time*2.2+k*.5)+.25*Math.cos(k*.37);
+ return pose(pos,orientedFrom(normal,[Math.cos(roll),Math.sin(roll),.06]),.78+.12*rnd(37));
 }
 
 function detonationPose(card,t){
  const k=card.orbitSlot,seed=card.visualSeed>>>0;
  const firstWave=k%7===0;
- const delay=firstWave?0:(k%13)*.022+.018*hash(k+29,seed);
- const u=clamp((t-4.85-delay)/(.75-delay));
- const p=Math.pow(u,firstWave?.5:.76);
+ const delay=firstWave?0:(k%13)*.024+.020*hash(k+29,seed);
+ const u=clamp((t-4.35-delay)/(.80-delay));
+ const p=Math.pow(u,firstWave?.48:.74);
  const res=blend(corePocketPose(card,t),globePose(card,t),p);
- const arc=.44*Math.sin(Math.PI*p);
- const theta=k*GOLDEN+t*4.4;
+ const arc=.46*Math.sin(Math.PI*p);
+ const theta=k*GOLDEN+t*4.5;
  res.position[0]+=arc*Math.cos(theta);
  res.position[1]+=arc*Math.sin(theta);
  return res;
@@ -248,9 +221,8 @@ function detonationPose(card,t){
 
 function subdeckPose(card){
  const k=card.orbitSlot,g=k%3,slot=Math.floor(k/3);
- const centerX=[-3.45,0,3.45][g],centerZ=[-14.6,-14.35,-14.85][g];
- // Same right-angled orientation family as REST_YAW (0.56) so piles never flip backward!
- const basis=facing(REST_YAW+(g-1)*.11,REST_PITCH,.028*(g-1));
+ const centerX=[-3.50,0,3.50][g],centerZ=[-14.55,-14.30,-14.80][g];
+ const basis=facing(REST_YAW+(g-1)*.10,REST_PITCH,.026*(g-1));
  return pose(positionOrganicSheet([centerX,-.06,centerZ],basis,slot,{count:26,group:g+1}),basis,1.06);
 }
 
@@ -263,7 +235,7 @@ function interlacePose(card,localT,dur){
  const p=clamp((localT-delay)/span);
  const res=blend(from,to,p);
  const arch=Math.sin(Math.PI*ease(p));
- res.position[1]+=arch*(g===1?.14:.62);
+ res.position[1]+=arch*(g===1?.14:.60);
  res.position[2]-=arch*(g===1?.08:.28);
  return res;
 }
@@ -273,14 +245,17 @@ export function sampleChoreography(card,{style='auto',age=0,landingAt=0,entrance
  if(style==='again'){
   const base=startPose||restingDeckPose(card,0);
   if(age<.65){
-   const v=sampleCosmicVortex(card,clamp(age/2.35),age);
+   const v=originalCorkscrewPose(card,mix(1.35,2.20,age/.65));
    return blend(base,v,age/.65);
   }
-  if(age<2.35)return sampleCosmicVortex(card,clamp(age/2.35),age);
+  if(age<2.35){
+   const canonT=mix(2.20,5.25,(age-.65)/(2.35-.65));
+   return originalCorkscrewPose(card,canonT);
+  }
   if(age<3.15){
    const delay=(card.orbitSlot%6)*.014;
    const p=clamp((age-2.35-delay)/(.80-delay));
-   const res=blend(sampleCosmicVortex(card,1,age),subdeckPose(card),p);
+   const res=blend(originalCorkscrewPose(card,5.25),subdeckPose(card),p);
    res.position[1]+=.30*Math.sin(Math.PI*ease(p));
    return res;
   }
@@ -292,41 +267,40 @@ export function sampleChoreography(card,{style='auto',age=0,landingAt=0,entrance
   return restingDeckPose(card,0);
  }
 
- // Initial continuous sequence: Landing -> Swirling Vortex -> Implosion -> Globe -> 3 Piles -> Interlace -> Resting Deck
- if(age<.75){
+ // Initial continuous sequence: Landing -> Original 3D Corkscrew + Nebula -> Implosion -> Globe -> 3 Piles -> Cohesive Settle
+ if(age<.70){
   const landingPos=sampleLandingPose(card,landingAt,entranceMode);
   const from=pose(landingPos,landingAttitude(card,landingPos,landingAt),1);
-  const to=sampleCosmicVortex(card,clamp((age)/.75*.14),age);
-  return blend(from,to,age/.75);
+  const to=originalCorkscrewPose(card,1.10);
+  return blend(from,to,age/.70);
  }
- if(age<4.10){
-  const u=clamp(.14+((age-.75)/(4.10-.75))*.86);
-  return sampleCosmicVortex(card,u,age);
+ if(age<3.65){
+  const canonT=mix(1.10,5.45,(age-.70)/(3.65-.70));
+  return originalCorkscrewPose(card,canonT);
  }
- if(age<4.85){
+ if(age<4.35){
   const delay=(card.orbitSlot%6)*.015;
-  const p=clamp((age-4.10-delay)/(.75-delay));
-  const res=blend(sampleCosmicVortex(card,1,age),corePocketPose(card,age),p);
-  const swirl=.46*Math.sin(Math.PI*ease(p))*(1-p);
-  const phi=card.orbitSlot*GOLDEN-9.2*age;
+  const p=clamp((age-3.65-delay)/(.70-delay));
+  const res=blend(originalCorkscrewPose(card,5.45),corePocketPose(card,age),p);
+  const swirl=.42*Math.sin(Math.PI*ease(p))*(1-p);
+  const phi=card.orbitSlot*GOLDEN+8.6*age;
   res.position[0]+=swirl*Math.cos(phi);
   res.position[1]+=swirl*Math.sin(phi);
   return res;
  }
- if(age<5.60)return detonationPose(card,age);
- if(age<7.45)return globePose(card,age);
- if(age<8.35){
+ if(age<5.15)return detonationPose(card,age);
+ if(age<7.35)return globePose(card,age);
+ if(age<8.30){
   const delay=(card.orbitSlot%7)*.012;
-  const p=clamp((age-7.45-delay)/(.90-delay));
+  const p=clamp((age-7.35-delay)/(.95-delay));
   const res=blend(globePose(card,age),subdeckPose(card),p);
   res.position[1]+=.34*Math.sin(Math.PI*ease(p));
   return res;
  }
- if(age<9.50)return interlacePose(card,age-8.35,1.15);
+ if(age<9.55)return interlacePose(card,age-8.30,1.25);
  if(age<INITIAL_DURATION){
-  // Strictly positive denominator -> smooth C1 arrival into exact restingDeckPose(card, 0)
-  const p=clamp((age-9.50)/(INITIAL_DURATION-9.50));
-  return blend(interlacePose(card,1.15,1.15),restingDeckPose(card,0),p);
+  const p=clamp((age-9.55)/(INITIAL_DURATION-9.55));
+  return blend(interlacePose(card,1.25,1.25),restingDeckPose(card,0),p);
  }
  return restingDeckPose(card,0);
 }
