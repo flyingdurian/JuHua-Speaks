@@ -156,6 +156,7 @@ function resolveStatic(path){
  if(/^\/src\/ritual-world\/[\w-]+\.mjs$/.test(path))return resolve(ROOT,'.'+path);
  if(/^\/assets\/rws\/[a-z]+-\d{2}\.jpg$/.test(path))return resolve(ROOT,'.'+path);
  if(/^\/assets\/artemis\/[\w-]+\.(?:webp|png)$/.test(path))return resolve(ROOT,'.'+path);
+ if(/^\/artemis-faces\/artemis-face-[\w-]+\.webp$/.test(path))return resolve(PUBLIC,'.'+path);
  if(/^\/[\w-]+\.(?:css|mjs|svg)$/.test(path))return resolve(PUBLIC,'.'+path);
  return null;
 }
@@ -170,7 +171,7 @@ export function createAppServer(){
    if(!file||!(file.startsWith(PUBLIC+sep)||file.startsWith(ROOT+sep)))return send(res,404,'Not found');
    const info=await stat(file);if(!info.isFile())return send(res,404,'Not found');
    const body=await readFile(file);
-   const cache=path.startsWith('/assets/')?'public, max-age=86400':'no-cache';
+   const cache=path.startsWith('/assets/')||path.startsWith('/artemis-faces/')?'public, max-age=86400':'no-cache';
    send(res,200,req.method==='HEAD'?undefined:body,{'Content-Type':TYPES[extname(file)]||'application/octet-stream','Cache-Control':cache});
   }catch(e){
    if(e?.code==='ENOENT')return send(res,404,'Not found');

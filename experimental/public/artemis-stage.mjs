@@ -4,30 +4,39 @@
  * Full-width moonlit divination table with sleek, high-resolution laid Tarot
  * cards (left · center · right, expanding to 4 with the Guidance Seal), paired
  * with a clean, scannable, non-bloated interactive reading console featuring:
- *  - Artemis inside a compact expressive circular avatar (reclaiming space for the table)
+ *  - Artemis as a clear fixed face portrait; chat expressions change only while asking
  *  - Slice 3: Traditional Tarot card lore + 3 keyword chips per card on click
  *  - Slice 4: Interactive tabbed Divination Console (The Weaving | Guidance Seal | Ask Artemis)
  *  - Built-in Speak-to-Me narration control
  */
 import {BY_ID,commonsThumbnailUrl} from '/src/deck.mjs';
 import {getCardBackDataUrl,getFiligreeDataUrl} from '/prism-reveal.mjs';
+import {highlightReading} from '/reading-highlight.mjs';
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-const ARTEMIS_PORTRAITS=Object.freeze({
- warm_welcome:'/assets/artemis/artemis_warm_welcome.webp',
- reading:'/assets/artemis/artemis_reading.webp',
- explaining:'/assets/artemis/artemis_explaining.webp',
- thinking:'/assets/artemis/artemis_thinking.webp',
- reflective:'/assets/artemis/artemis_reflective.webp',
- reassuring:'/assets/artemis/artemis_reassuring.webp',
- intrigued:'/assets/artemis/artemis_intrigued.webp',
- invocation:'/assets/artemis/artemis_invocation.webp',
- presenting:'/assets/artemis/artemis_presenting.webp',
- confident:'/assets/artemis/artemis_confident.webp',
- acknowledgement:'/assets/artemis/artemis_acknowledgement.webp',
- surprised_soft:'/assets/artemis/artemis_surprised_soft.webp'
+/* 512px face crops. The sanctuary badge stays on warm_welcome.
+   Ask Artemis swaps these while a question is in flight or just answered. */
+const ARTEMIS_FACES=Object.freeze({
+ warm_welcome:'/artemis-faces/artemis-face-warm-welcome.webp',
+ reading:'/artemis-faces/artemis-face-reading.webp',
+ explaining:'/artemis-faces/artemis-face-explaining.webp',
+ thinking:'/artemis-faces/artemis-face-thinking.webp',
+ reflective:'/artemis-faces/artemis-face-reflective.webp',
+ reassuring:'/artemis-faces/artemis-face-reassuring.webp',
+ intrigued:'/artemis-faces/artemis-face-intrigued.webp',
+ invocation:'/artemis-faces/artemis-face-invocation.webp',
+ presenting:'/artemis-faces/artemis-face-presenting.webp',
+ confident:'/artemis-faces/artemis-face-confident.webp',
+ acknowledgement:'/artemis-faces/artemis-face-acknowledgement.webp',
+ surprised_soft:'/artemis-faces/artemis-face-surprised-soft.webp'
 });
+const FIXED_FACE='warm_welcome';
+
+function faceImg(key,extra=''){
+ const src=ARTEMIS_FACES[key]||ARTEMIS_FACES[FIXED_FACE];
+ return `<img class="artemis-face ${extra}" src="${esc(src)}" alt="Artemis" width="512" height="512" decoding="async"/>`;
+}
 
 const SUIT_META=Object.freeze({
  major:{icon:'✦',en:'Major Arcana',zh:'大阿尔卡那',elemEn:'Spirit · Archetype',elemZh:'灵魂原型'},
@@ -107,7 +116,7 @@ export function pickAvatarForState({phase,selectedCard,divTab,divFocus,guidanceF
  }
  if(guidanceFanOpen)return 'presenting';
  if(guidanceLoading||chatLoading)return 'thinking';
- if(divTab==='ask'&&chatMood&&ARTEMIS_PORTRAITS[chatMood])return chatMood;
+ if(divTab==='ask'&&chatMood&&ARTEMIS_FACES[chatMood])return chatMood;
  if(divTab==='guidance')return 'acknowledgement';
  if(divFocus!=='synthesis'){
   const p=picks[Number(divFocus)];
@@ -202,8 +211,29 @@ export function renderArtemisChamber(ctx){
  const roles=spread==='crossroads'?['Path A','Path B','Guidance']:['Past','Present','Future'];
  const isDivination=phase==='artemis_divination'||phase==='artemis_invoking';
  const isInvoking=phase==='artemis_invoking';
- const avatarKey=pickAvatarForState({phase,selectedCard,divTab,divFocus,guidanceFanOpen,guidanceLoading,chatLoading,chatMood,picks});
- const avatarSrc=ARTEMIS_PORTRAITS[avatarKey]||ARTEMIS_PORTRAITS.warm_welcome;
+ const readingFocus=phase==='artemis_divination'&&!!reading&&!readingLoading&&!readingError;
+
+ const grail=[];
+ const markKeys=[];
+ for(const pick of picks){
+  const card=BY_ID.get(pick.id);
+  if(!card)continue;
+  grail.push(card.name,card.zh,card[pick.orientation]);
+  markKeys.push(...traditionalCardLore(card,pick.orientation,locale).keywords);
+ }
+ if(guidance?.card){
+  const gc=BY_ID.get(guidance.card.id);
+  if(gc)grail.push(gc.name,gc.zh,guidance.card.meaning||gc[guidance.card.orientation]);
+ }
+ markKeys.push(...(locale==='zh'
+  ?['大阿尔卡那','逆位','正位','火','水','风','土']
+  :['Major Arcana','reversed','upright','Fire','Water','Air','Earth','clarity','threshold']));
+ const hi=text=>highlightReading(text,{
+  question,
+  phrases:spread==='crossroads'?options:[],
+  grail,
+  keys:markKeys
+ });
 
  const activeTableIndex=phase==='artemis_reading'
   ?selectedCard
@@ -287,7 +317,7 @@ export function renderArtemisChamber(ctx){
 
  if(isInvoking){
   consoleHtml=`<div class="console-invoking">
-   <img class="artemis-avatar is-lg" src="${esc(ARTEMIS_PORTRAITS.invocation)}" alt="Artemis"/>
+   ${faceImg('invocation','is-live')}
    <div class="invoking-copy">
     <p class="eyebrow">${esc(t('weavingEyebrow'))}</p>
     <h3>${esc(t('weavingTitle'))}</h3>
@@ -307,7 +337,7 @@ export function renderArtemisChamber(ctx){
   consoleHtml=`<div class="lore-console">
    <div class="lore-top-row">
     <div class="speaker-head">
-     <img class="artemis-avatar" src="${esc(avatarSrc)}" alt="Artemis"/>
+     ${faceImg(FIXED_FACE,'is-fixed')}
      <div>
       <div class="lore-badges">
        <span class="folio-pos-badge">0${idx+1} · ${esc(roleLabel)}</span>
@@ -326,7 +356,7 @@ export function renderArtemisChamber(ctx){
     ${lore.keywords.map(k=>`<span class="kw-pill">${esc(k)}</span>`).join('')}
    </div>
 
-   <p class="lore-text">${esc(lore.text)}</p>
+   <p class="lore-text">${hi(lore.text)}</p>
 
    <div class="console-footer">
     <div class="console-footer-left">
@@ -338,7 +368,7 @@ export function renderArtemisChamber(ctx){
   </div>`;
  }else if(readingLoading){
   consoleHtml=`<div class="console-invoking">
-   <img class="artemis-avatar is-lg" src="${esc(ARTEMIS_PORTRAITS.thinking)}" alt="Artemis"/>
+   ${faceImg('thinking','is-live')}
    <div class="invoking-copy">
     <h3>${esc(t('artemisContemplating'))}</h3>
     <p>${esc(t('artemisContemplatingSub'))}</p>
@@ -370,13 +400,13 @@ export function renderArtemisChamber(ctx){
     tabBody=`${focusPills}
      <div class="weaving-grid">
       <div class="weaving-main">
-       <p class="weaving-lead">${esc(reading.summary)}</p>
-       <p class="weaving-mirror">“${esc(reading.reflection)}”</p>
+       <p class="weaving-lead">${hi(reading.summary)}</p>
+       <p class="weaving-mirror">“${hi(reading.reflection)}”</p>
       </div>
       <div class="weaving-lanterns">
        <span class="whisper-label"><span aria-hidden="true">✧</span> ${esc(t('ritualLanternsLabel'))}</span>
        <ul class="ritual-steps">
-        ${reading.nextSteps.map((s,idx)=>`<li><b>0${idx+1}</b><span>${esc(s)}</span></li>`).join('')}
+        ${reading.nextSteps.map((s,idx)=>`<li><b>0${idx+1}</b><span>${hi(s)}</span></li>`).join('')}
        </ul>
       </div>
      </div>`;
@@ -395,11 +425,11 @@ export function renderArtemisChamber(ctx){
         <span class="prism-orient ${rev?'is-rev':''}">${esc(rev?t('reversed'):t('upright'))}</span>
         <strong class="inline-card-name">${esc(name)}</strong>
        </div>
-       <p class="weaving-lead">${esc(cRead.interpretation)}</p>
+       <p class="weaving-lead">${hi(cRead.interpretation)}</p>
       </div>
       <div class="weaving-lanterns is-mirror-card">
        <span class="whisper-label"><span aria-hidden="true">☾</span> ${esc(t('mirrorQuestionLabel'))}</span>
-       <p class="weaving-mirror">${esc(cRead.evidenceQuestion)}</p>
+       <p class="weaving-mirror">${hi(cRead.evidenceQuestion)}</p>
        <div class="card-step-mini">
         ${idx<2
          ?`<button type="button" class="dock-btn" data-div-focus="${idx+1}">${esc(t('nextCardCta',{pos:t('pos_'+roles[idx+1])}))} →</button>`
@@ -419,8 +449,8 @@ export function renderArtemisChamber(ctx){
       <span class="prism-orient ${rev?'is-rev':''}">${esc(rev?t('reversed'):t('upright'))}</span>
       <strong class="inline-card-name">${esc(gName)}</strong>
      </div>
-     <p class="weaving-lead">${esc(guidance.message)}</p>
-     <p class="guidance-blessing">“${esc(guidance.blessing)}”</p>
+     <p class="weaving-lead">${hi(guidance.message)}</p>
+     <p class="guidance-blessing">“${hi(guidance.blessing)}”</p>
     </div>`;
    }else if(guidanceLoading){
     tabBody=`<div class="guidance-panel"><p class="weaving-lead">${esc(t('guidanceWeaving'))}</p></div>`;
@@ -436,21 +466,33 @@ export function renderArtemisChamber(ctx){
   }else{
    /* Ask Artemis Tab */
    const suggestions=buildSuggestedFollowups({picks,guidance,locale});
+   const liveMood=chatLoading
+    ?'thinking'
+    :(chatHistory.findLast?.(turn=>turn.role!=='user')?.mood
+      ||[...chatHistory].reverse().find(turn=>turn.role!=='user')?.mood
+      ||'intrigued');
    const chatMessages=chatHistory.map(turn=>turn.role==='user'
     ?`<div class="chat-bubble is-user"><p>${esc(turn.text)}</p></div>`
     :`<div class="chat-bubble is-artemis">
-       <img class="chat-avatar" src="${esc(ARTEMIS_PORTRAITS[turn.mood||'explaining'])}" alt="Artemis"/>
+       ${faceImg(turn.mood||'explaining','is-chat')}
        <div class="chat-bubble-body">
         <span class="chat-speaker">Artemis</span>
-        <p>${esc(turn.text)}</p>
+        <p>${hi(turn.text)}</p>
        </div>
       </div>`
    ).join('');
    tabBody=`<div class="ask-panel">
+    <div class="ask-live">
+     ${faceImg(liveMood,'is-live')}
+     <div>
+      <span class="speaker-mini-name">Artemis</span>
+      <p class="ask-live-note">${esc(t('askLiveNote'))}</p>
+     </div>
+    </div>
     ${chatHistory.length===0?`<div class="dialogue-chips">
      ${suggestions.map(q=>`<button type="button" class="prompt-chip" data-followup-prompt="${esc(q)}">${esc(q)}</button>`).join('')}
     </div>`:''}
-    ${chatMessages||chatLoading?`<div class="dialogue-thread" id="dialogue-thread">${chatMessages}${chatLoading?`<div class="chat-bubble is-artemis is-typing"><img class="chat-avatar" src="${esc(ARTEMIS_PORTRAITS.thinking)}" alt=""/><div class="chat-bubble-body"><span class="chat-speaker">Artemis</span><p>${esc(t('artemisThinking'))}</p></div></div>`:''}</div>`:''}
+    ${chatMessages||chatLoading?`<div class="dialogue-thread" id="dialogue-thread">${chatMessages}${chatLoading?`<div class="chat-bubble is-artemis is-typing">${faceImg('thinking','is-chat')}<div class="chat-bubble-body"><span class="chat-speaker">Artemis</span><p>${esc(t('artemisThinking'))}</p></div></div>`:''}</div>`:''}
     <form id="followup-form" class="followup-form">
      <label class="sr-only" for="followup-input">${esc(t('askArtemisPlaceholder'))}</label>
      <input id="followup-input" maxlength="500" autocomplete="off" placeholder="${esc(t('askArtemisPlaceholder'))}" ${chatLoading?'disabled':''}/>
@@ -462,7 +504,7 @@ export function renderArtemisChamber(ctx){
   consoleHtml=`<div class="div-console">
    <div class="div-console-bar">
     <div class="speaker-mini">
-     <img class="artemis-avatar" src="${esc(avatarSrc)}" alt="Artemis"/>
+     ${faceImg(FIXED_FACE,'is-fixed')}
      <span class="speaker-mini-name">Artemis</span>
     </div>
     <nav class="div-tabs" role="tablist" aria-label="${esc(t('divinationTabsLabel'))}">
@@ -489,7 +531,8 @@ export function renderArtemisChamber(ctx){
   <img class="chamber-fx chamber-gold" src="/assets/artemis/fx_artemis_particles_gold.webp" alt="" aria-hidden="true"/>
   <img class="chamber-fx chamber-violet" src="/assets/artemis/fx_artemis_particles_violet.webp" alt="" aria-hidden="true"/>
 
-  <div class="sanctuary-layout">
+  <div class="sanctuary-layout ${readingFocus?'is-scroll-reading':''}">
+   ${readingFocus?'<div class="table-chapter">':''}
    <header class="focus-question-head">
     <span class="eyebrow"><span aria-hidden="true">✧</span> ${esc(isDivination?t('divinationEyebrow'):t('tableEyebrow'))} <span aria-hidden="true">✧</span></span>
     <h1 class="focus-question-title">“${esc(question)}”</h1>
@@ -502,8 +545,9 @@ export function renderArtemisChamber(ctx){
     <div class="laid-spread ${guidance?'has-four':''}">${tableCards}${guidanceSlab}</div>
     ${fanOverlay}
    </div>
+   ${readingFocus?`<button type="button" class="scroll-reading-cue" data-action="focus-reading"><span>${esc(t('scrollForReading'))}</span><i aria-hidden="true"></i></button></div>`:''}
 
-   <section class="reading-console" aria-live="polite">
+   <section class="reading-console ${readingFocus?'is-chapter':''}" aria-live="polite">
     ${consoleHtml}
    </section>
   </div>

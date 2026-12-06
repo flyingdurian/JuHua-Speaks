@@ -87,6 +87,8 @@ export const STRINGS=Object.freeze({
   mirrorQuestionLabel:'MIRROR QUESTION',
   nextCardCta:'Next: {pos}',
   weaveDivinationCta:'Weave Your Divination',
+  scrollForReading:'Scroll to read the weaving',
+  askLiveNote:'Her expression follows the question you are asking.',
   listenAloud:'Listen',
   stopListening:'Stop',
   /* Slice 4 — Interactive Tabbed Divination Console */
@@ -204,6 +206,8 @@ export const STRINGS=Object.freeze({
   mirrorQuestionLabel:'心镜之问',
   nextCardCta:'下一张：{pos}',
   weaveDivinationCta:'合参三牌 · 开启灵谕',
+  scrollForReading:'向下滑动，阅读灵谕',
+  askLiveNote:'她的神情会随着你的追问变化。',
   listenAloud:'语音朗读',
   stopListening:'停止朗读',
   /* Slice 4 — Interactive Tabbed Divination Console */

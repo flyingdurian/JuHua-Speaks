@@ -341,10 +341,17 @@ function render(){
   return;
  }
  if(['artemis_reading','artemis_invoking','artemis_divination'].includes(state.phase)){
+  const keptScroll=stageUI.querySelector('.sanctuary-layout.is-scroll-reading')?.scrollTop;
   stageUI.innerHTML=renderArtemisChamber({...state,t});
   hydrateArtemisAssets(stageUI);
   const thread=stageUI.querySelector('#dialogue-thread');
   if(thread)thread.scrollTop=thread.scrollHeight;
+  const layout=stageUI.querySelector('.sanctuary-layout.is-scroll-reading');
+  if(layout){
+   if(state.guidanceFanOpen)layout.scrollTop=0;
+   else if(typeof keptScroll==='number')layout.scrollTop=keptScroll;
+   bindReadingMotion(layout);
+  }
   return;
  }
 
@@ -583,6 +590,35 @@ function openDivinationTable(){
  },1250);
 }
 
+function bindReadingMotion(layout){
+ const apply=()=>{
+  if(reduceMotion.matches){
+   layout.style.setProperty('--read-p','0');
+   layout.classList.remove('is-reading-focus');
+   return;
+  }
+  const span=Math.max(1,layout.clientHeight*0.72);
+  const progress=Math.max(0,Math.min(1,layout.scrollTop/span));
+  layout.style.setProperty('--read-p',progress.toFixed(3));
+  layout.classList.toggle('is-reading-focus',progress>0.82);
+ };
+ layout.addEventListener('scroll',apply,{passive:true});
+ apply();
+}
+
+function focusReadingChapter(){
+ const layout=stageUI.querySelector('.sanctuary-layout.is-scroll-reading');
+ const chapter=stageUI.querySelector('.reading-console.is-chapter');
+ if(!layout||!chapter)return;
+ const top=Math.max(0,chapter.offsetTop-76);
+ const behavior=reduceMotion.matches?'auto':'smooth';
+ layout.style.scrollSnapType='none';
+ layout.scrollTo({top,behavior});
+ const restore=()=>{layout.style.scrollSnapType='';};
+ if(behavior==='auto')requestAnimationFrame(restore);
+ else setTimeout(restore,720);
+}
+
 function handleTableCardClick(index){
  stopSpeech();
  if(state.phase==='artemis_reading'){
@@ -764,6 +800,7 @@ stageUI.addEventListener('click',event=>{
   case 'enter-artemis':openDivinationTable();break;
   case 'back-to-prism':enterPrismReveal();break;
   case 'weave-divination':weaveDivination();break;
+  case 'focus-reading':focusReadingChapter();break;
   case 'toggle-speak':toggleSpeak();break;
   case 'retry-reading':fetchReading();render();break;
   case 'open-guidance-fan':openGuidanceFan();break;

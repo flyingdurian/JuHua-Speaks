@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {validateAiReading} from '../src/reading-contract.mjs';
 import {normalizeReadingRequest,buildLocalReading,buildLocalFollowUp,normalizeFollowUp} from '../experimental/reading-engine.mjs';
 import {STRINGS} from '../experimental/public/i18n.mjs';
+import {highlightReading} from '../experimental/public/reading-highlight.mjs';
 
 delete process.env.OPENAI_API_KEY;
 const {createAppServer}=await import('../experimental/server.mjs');
@@ -91,6 +92,21 @@ test('server reports health and serves the app shell with a strict CSP',async()=
  assert.equal((await fetch(origin+'/artemis-stage.mjs')).status,200);
  assert.equal((await fetch(origin+'/logo-moonlit-lantern.svg')).status,200);
  assert.equal((await fetch(origin+'/assets/artemis/artemis_warm_welcome.webp')).status,200);
+ assert.equal((await fetch(origin+'/artemis-faces/artemis-face-warm-welcome.webp')).status,200);
+ assert.equal((await fetch(origin+'/artemis-faces/artemis-face-thinking.webp')).headers.get('content-type'),'image/webp');
+});
+
+test('divination highlights the question, grail phrases, and keywords without leaking markup',()=>{
+ const html=highlightReading('The Star illuminates hope beside “How should I approach the new job offer?”. <script>',{
+  question:'How should I approach the new job offer?',
+  grail:['The Star'],
+  keys:['hope','Star']
+ });
+ assert.match(html,/<mark class="hl hl-question">How should I approach the new job offer\?<\/mark>/);
+ assert.match(html,/<mark class="hl hl-grail">The Star<\/mark>/);
+ assert.match(html,/<mark class="hl hl-key">hope<\/mark>/);
+ assert.doesNotMatch(html,/hl-key">Star</);
+ assert.match(html,/&lt;script&gt;/);
 });
 
 test('server only serves allowlisted static files',async()=>{
